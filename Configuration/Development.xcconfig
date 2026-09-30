@@ -1,0 +1,15 @@
+#include "Base.xcconfig"
+
+APP_ENVIRONMENT = development
+APP_DISPLAY_NAME = BaseApp Dev
+APP_BUNDLE_IDENTIFIER = com.yourcompany.baseapp.dev
+MINIMUM_LOG_LEVEL = debug
+
+// Google-published sample IDs. Replace only through ignored Local.xcconfig overrides.
+ADVERTISING_ENABLED = YES
+ADMOB_APPLICATION_ID = ca-app-pub-3940256099942544~1458002511
+ADMOB_BANNER_UNIT_ID = ca-app-pub-3940256099942544/2934735716
+ADMOB_INTERSTITIAL_UNIT_ID = ca-app-pub-3940256099942544/4411468910
+ADMOB_REWARDED_UNIT_ID = ca-app-pub-3940256099942544/1712485313
+
+#include? "Local.xcconfig"

@@ -1,0 +1,17 @@
+// Copy to Configuration/Local.xcconfig. The destination is ignored by Git.
+// Keep server-side secrets out of this file and out of the application bundle.
+
+// DEVELOPMENT_TEAM = ABCDE12345
+
+// FIREBASE_ENABLED = YES
+// ADVERTISING_ENABLED = YES
+// TRACKING_ENABLED = YES
+
+// Production provider identifiers. Do not copy identifiers from another application.
+// ADMOB_APPLICATION_ID = ca-app-pub-0000000000000000~0000000000
+// ADMOB_BANNER_UNIT_ID = ca-app-pub-0000000000000000/0000000000
+// ADMOB_INTERSTITIAL_UNIT_ID = ca-app-pub-0000000000000000/0000000000
+// ADMOB_REWARDED_UNIT_ID = ca-app-pub-0000000000000000/0000000000
+
+// API_BASE_URL = https:/$()/api.example.com
+// STORE_PRODUCT_IDS = com.yourcompany.app.consumable.small,com.yourcompany.app.premium,com.yourcompany.app.subscription.monthly

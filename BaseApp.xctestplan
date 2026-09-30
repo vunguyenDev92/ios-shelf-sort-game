@@ -1,0 +1,26 @@
+{
+  "configurations" : [
+    {
+      "id" : "EF19B5FB-86BE-42B6-A9C9-84462A62B534",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : true,
+    "environmentVariableEntries" : [
+      {
+        "key" : "BASEAPP_TESTING",
+        "value" : "1",
+        "isEnabled" : true
+      }
+    ],
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+
+  ],
+  "version" : 1
+}

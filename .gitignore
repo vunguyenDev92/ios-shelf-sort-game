@@ -1,0 +1,27 @@
+# Xcode
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+
+# Generated project (project.yml is authoritative)
+BaseApp.xcodeproj/
+
+# Swift Package Manager
+.build/
+.swiftpm/xcode/package.xcworkspace/xcuserdata/
+
+# Local configuration and credentials
+Configuration/Local.xcconfig
+Configuration/Firebase/GoogleService-Info-*.plist
+Configuration/Secrets/
+*.p12
+*.mobileprovision
+
+# Local tooling state
+.claude/
+__pycache__/
+*.py[cod]
+.DS_Store

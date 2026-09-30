@@ -1,0 +1,13 @@
+#include "Base.xcconfig"
+
+APP_ENVIRONMENT = production
+APP_DISPLAY_NAME = BaseApp
+APP_BUNDLE_IDENTIFIER = com.yourcompany.baseapp
+MINIMUM_LOG_LEVEL = notice
+
+// Optional integrations remain disabled until ignored local or CI configuration supplies real values.
+FIREBASE_ENABLED = NO
+ADVERTISING_ENABLED = NO
+TRACKING_ENABLED = NO
+
+#include? "Local.xcconfig"
