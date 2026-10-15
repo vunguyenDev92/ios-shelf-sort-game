@@ -1,26 +1,55 @@
 {
-  "configurations" : [
+  "configurations": [
     {
-      "id" : "EF19B5FB-86BE-42B6-A9C9-84462A62B534",
-      "name" : "Default",
-      "options" : {
-
+      "id": "EF19B5FB-86BE-42B6-A9C9-84462A62B534",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": true,
+    "environmentVariableEntries": [
+      {
+        "key": "BASEAPP_TESTING",
+        "value": "1",
+        "isEnabled": true
+      }
+    ],
+    "testTimeoutsEnabled": true
+  },
+  "testTargets": [
+    {
+      "parallelizable": true,
+      "target": {
+        "containerPath": "container:BaseApp.xcodeproj",
+        "identifier": "2CB41DB81F3CA6560AAA2940",
+        "name": "BaseCoreTests"
+      }
+    },
+    {
+      "parallelizable": true,
+      "target": {
+        "containerPath": "container:BaseApp.xcodeproj",
+        "identifier": "B620F55E2613D010C123C57B",
+        "name": "BaseDataTests"
+      }
+    },
+    {
+      "parallelizable": true,
+      "target": {
+        "containerPath": "container:BaseApp.xcodeproj",
+        "identifier": "8F0FD33A129968D08D9890FC",
+        "name": "BaseUITests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:BaseApp.xcodeproj",
+        "identifier": "CA4597E687E9100BD6DDE768",
+        "name": "BaseAppUITests"
       }
     }
   ],
-  "defaultOptions" : {
-    "codeCoverage" : true,
-    "environmentVariableEntries" : [
-      {
-        "key" : "BASEAPP_TESTING",
-        "value" : "1",
-        "isEnabled" : true
-      }
-    ],
-    "testTimeoutsEnabled" : true
-  },
-  "testTargets" : [
-
-  ],
-  "version" : 1
+  "version": 1
 }
