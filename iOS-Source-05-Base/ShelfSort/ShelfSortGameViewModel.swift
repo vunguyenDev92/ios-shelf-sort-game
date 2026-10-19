@@ -10,6 +10,10 @@ final class ShelfSortGameViewModel: ObservableObject {
     @Published private(set) var moveCount = 0
     @Published private(set) var remainingTime: TimeInterval = 0
     @Published private(set) var isTimeExpired = false
+    @Published private(set) var isPaused = false
+    @Published private(set) var highestUnlockedLevel = 0
+    @Published private(set) var lastUnlockedLevel: Int?
+    @Published private(set) var didCompleteLevel = false
     @Published private(set) var isResolving = false
     @Published private(set) var activeComboIndex: Int?
     @Published private(set) var removedPositions: Set<ShelfSortSlotPosition> = []
@@ -18,6 +22,7 @@ final class ShelfSortGameViewModel: ObservableObject {
     private let loader: ShelfSortLevelLoader
     private let sleep: @Sendable (UInt64) async -> Void
     private let timerSleep: @Sendable (UInt64) async -> Void
+    private static let progressKey = "shelfSort.highestUnlockedLevel"
     private var transitionTask: Task<Void, Never>?
     private var timerTask: Task<Void, Never>?
 
@@ -33,6 +38,7 @@ final class ShelfSortGameViewModel: ObservableObject {
         self.loader = loader
         self.sleep = sleep
         self.timerSleep = timerSleep
+        highestUnlockedLevel = max(UserDefaults.standard.integer(forKey: Self.progressKey), 0)
     }
 
     deinit {
@@ -50,6 +56,10 @@ final class ShelfSortGameViewModel: ObservableObject {
             }.value
             guard !Task.isCancelled else { return }
             levels = loadedLevels
+            highestUnlockedLevel = min(
+                max(highestUnlockedLevel, 0),
+                max(loadedLevels.count - 1, 0)
+            )
             guard !loadedLevels.isEmpty else {
                 errorMessage = "No Shelf Sort levels are available."
                 return
@@ -62,7 +72,7 @@ final class ShelfSortGameViewModel: ObservableObject {
     }
 
     func selectLevel(at index: Int) {
-        guard levels.indices.contains(index) else { return }
+        guard isLevelUnlocked(index) else { return }
         transitionTask?.cancel()
         stopTimer()
         selectedLevelIndex = index
@@ -70,6 +80,9 @@ final class ShelfSortGameViewModel: ObservableObject {
         moveCount = 0
         remainingTime = max(levels[index].timeLimit, 0)
         isTimeExpired = remainingTime <= 0
+        isPaused = false
+        didCompleteLevel = false
+        lastUnlockedLevel = nil
         isResolving = false
         activeComboIndex = nil
         removedPositions = []
@@ -80,23 +93,45 @@ final class ShelfSortGameViewModel: ObservableObject {
         selectLevel(at: selectedLevelIndex)
     }
 
+    func startSelectedLevel() {
+        selectLevel(at: selectedLevelIndex)
+    }
+
     func nextLevel() {
         guard !levels.isEmpty else { return }
-        selectLevel(at: (selectedLevelIndex + 1) % levels.count)
+        let nextIndex = selectedLevelIndex + 1
+        guard isLevelUnlocked(nextIndex) else { return }
+        selectLevel(at: nextIndex)
     }
 
     func previousLevel() {
         guard !levels.isEmpty else { return }
-        selectLevel(at: (selectedLevelIndex - 1 + levels.count) % levels.count)
+        selectLevel(at: max(selectedLevelIndex - 1, 0))
+    }
+
+    func isLevelUnlocked(_ index: Int) -> Bool {
+        levels.indices.contains(index) && index <= highestUnlockedLevel
+    }
+
+    func pause() {
+        guard !isPaused, !isTimeExpired else { return }
+        isPaused = true
+        stopTimer()
+    }
+
+    func resume() {
+        guard isPaused, !isTimeExpired else { return }
+        isPaused = false
+        startTimer()
     }
 
     func canMove(from source: ShelfSortSlotPosition, to target: ShelfSortSlotPosition) -> Bool {
-        guard !isResolving, !isTimeExpired, let board else { return false }
+        guard !isResolving, !isTimeExpired, !isPaused, let board else { return false }
         return ShelfSortEngine.isValidMove(from: source, to: target, board: board)
     }
 
     func move(from source: ShelfSortSlotPosition, to target: ShelfSortSlotPosition, reduceMotion: Bool) {
-        guard !isResolving, !isTimeExpired, let currentBoard = board,
+        guard !isResolving, !isTimeExpired, !isPaused, let currentBoard = board,
               ShelfSortEngine.isValidMove(from: source, to: target, board: currentBoard)
         else { return }
 
@@ -136,16 +171,24 @@ final class ShelfSortGameViewModel: ObservableObject {
         activeComboIndex = nil
         if ShelfSortEngine.isWon(finalBoard) {
             stopTimer()
-            // Advance only when another level exists. On the last level, leave
-            // the completed board visible instead of wrapping back to level 1.
-            if levels.count > 1 {
-                nextLevel()
-            }
+            unlockNextLevel(after: selectedLevelIndex)
+            didCompleteLevel = true
         }
     }
 
+    private func unlockNextLevel(after completedIndex: Int) {
+        let nextIndex = completedIndex + 1
+        guard levels.indices.contains(nextIndex), nextIndex > highestUnlockedLevel else { return }
+        highestUnlockedLevel = nextIndex
+        lastUnlockedLevel = nextIndex
+        // Keep the completed board intact until Home is shown. PLAY loads this
+        // newly unlocked level only after the player explicitly taps it.
+        selectedLevelIndex = nextIndex
+        UserDefaults.standard.set(nextIndex, forKey: Self.progressKey)
+    }
+
     private func startTimer() {
-        guard remainingTime > 0 else { return }
+        guard remainingTime > 0, !isPaused else { return }
 
         timerTask = Task { [weak self] in
             guard let self else { return }
@@ -164,7 +207,7 @@ final class ShelfSortGameViewModel: ObservableObject {
     }
 
     private func tickTimer() {
-        guard !isTimeExpired, remainingTime > 0 else { return }
+        guard !isPaused, !isTimeExpired, remainingTime > 0 else { return }
         remainingTime = max(remainingTime - 1, 0)
         if remainingTime == 0 {
             isTimeExpired = true

@@ -84,11 +84,31 @@ struct ShelfSortBoardView: View {
 
     private var shelfBackground: some View {
         RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-            .fill(BaseColor.secondaryBackground)
+            .fill(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.55, green: 0.31, blue: 0.21),
+                        Color(red: 0.31, green: 0.16, blue: 0.15)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
+                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+            }
             .overlay(alignment: .bottom) {
-                Capsule()
-                    .fill(Color.brown.opacity(0.65))
-                    .frame(height: 7)
+                VStack(spacing: 2) {
+                    Capsule()
+                        .fill(Color(red: 0.16, green: 0.08, blue: 0.09).opacity(0.8))
+                        .frame(height: 6)
+                    Capsule()
+                        .fill(Color(red: 0.83, green: 0.48, blue: 0.24).opacity(0.55))
+                        .frame(height: 2)
+                }
+                .padding(.horizontal, 7)
+                .padding(.bottom, 5)
             }
     }
 
@@ -112,10 +132,13 @@ struct ShelfSortBoardView: View {
 
         ZStack {
             RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-                .fill(isSelected ? BaseColor.accent.opacity(0.22) : BaseColor.groupedBackground)
+                .fill(isSelected ? Color(red: 0.38, green: 0.85, blue: 0.73).opacity(0.22) : Color.black.opacity(0.2))
                 .overlay(
                     RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-                        .stroke(isSelected ? BaseColor.accent : BaseColor.separator, lineWidth: isSelected ? 3 : 1)
+                        .stroke(
+                            isSelected ? Color(red: 0.38, green: 0.85, blue: 0.73) : Color.white.opacity(0.15),
+                            lineWidth: isSelected ? 3 : 1
+                        )
                 )
 
             ForEach(
