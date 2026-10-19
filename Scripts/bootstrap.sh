@@ -20,4 +20,4 @@ fi
 
 version="$(xcodegen version | awk '{print $NF}')"
 printf '%s\n' "XcodeGen ${version} found."
-printf '%s\n' "Run 'make generate' to create BaseApp.xcodeproj."
+printf '%s\n' "Run 'make generate' to create ShelfSort.xcodeproj."

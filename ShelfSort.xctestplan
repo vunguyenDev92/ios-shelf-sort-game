@@ -10,7 +10,7 @@
     "codeCoverage": true,
     "environmentVariableEntries": [
       {
-        "key": "BASEAPP_TESTING",
+        "key": "SHELF_SORT_TESTING",
         "value": "1",
         "isEnabled": true
       }
@@ -21,33 +21,33 @@
     {
       "parallelizable": true,
       "target": {
-        "containerPath": "container:BaseApp.xcodeproj",
-        "identifier": "2CB41DB81F3CA6560AAA2940",
+        "containerPath": "container:ShelfSort.xcodeproj",
+        "identifier": "94F6D5EE0DEB72AFC4CE2CD2",
         "name": "BaseCoreTests"
       }
     },
     {
       "parallelizable": true,
       "target": {
-        "containerPath": "container:BaseApp.xcodeproj",
-        "identifier": "B620F55E2613D010C123C57B",
+        "containerPath": "container:ShelfSort.xcodeproj",
+        "identifier": "D24F90E1B6E3B6FA414EE748",
         "name": "BaseDataTests"
       }
     },
     {
       "parallelizable": true,
       "target": {
-        "containerPath": "container:BaseApp.xcodeproj",
-        "identifier": "8F0FD33A129968D08D9890FC",
+        "containerPath": "container:ShelfSort.xcodeproj",
+        "identifier": "79D1E5068BA65FE561BC2CEE",
         "name": "BaseUITests"
       }
     },
     {
       "parallelizable": false,
       "target": {
-        "containerPath": "container:BaseApp.xcodeproj",
-        "identifier": "CA4597E687E9100BD6DDE768",
-        "name": "BaseAppUITests"
+        "containerPath": "container:ShelfSort.xcodeproj",
+        "identifier": "2F0C963271974CC744FD8CA7",
+        "name": "ShelfSortUITests"
       }
     }
   ],

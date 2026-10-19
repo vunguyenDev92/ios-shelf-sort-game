@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "levels": [
+    {
+      "id": 1,
+      "rows": 2,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread"],
+      "setsPerType": 1,
+      "emptySlots": 6,
+      "maxDepth": 3,
+      "timeLimit": 120,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 101
+    },
+    {
+      "id": 2,
+      "rows": 3,
+      "columns": 6,
+      "itemTypes": ["apple", "milk"],
+      "setsPerType": 1,
+      "emptySlots": 14,
+      "maxDepth": 3,
+      "timeLimit": 150,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 202
+    },
+    {
+      "id": 3,
+      "rows": 3,
+      "columns": 6,
+      "itemTypes": ["apple", "milk"],
+      "setsPerType": 1,
+      "emptySlots": 14,
+      "maxDepth": 3,
+      "timeLimit": 180,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 303
+    }
+  ]
+}
