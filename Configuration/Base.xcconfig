@@ -1,6 +1,6 @@
 // Shared, non-secret build settings.
 
-APP_DISPLAY_NAME = BaseApp
+APP_DISPLAY_NAME = ShelfSort
 API_BASE_URL = https:/$()/example.invalid
 REQUEST_TIMEOUT_SECONDS = 30
 MINIMUM_LOG_LEVEL = info
@@ -14,5 +14,5 @@ ADMOB_BANNER_UNIT_ID =
 ADMOB_INTERSTITIAL_UNIT_ID =
 ADMOB_REWARDED_UNIT_ID =
 
-STORE_PRODUCT_IDS = com.yourcompany.baseapp.consumable.small,com.yourcompany.baseapp.nonconsumable.premium,com.yourcompany.baseapp.subscription.monthly
+STORE_PRODUCT_IDS = com.yourcompany.shelfsort.consumable.small,com.yourcompany.shelfsort.nonconsumable.premium,com.yourcompany.shelfsort.subscription.monthly
 TRACKING_USAGE_DESCRIPTION = This identifier may be used to provide and measure relevant advertising.

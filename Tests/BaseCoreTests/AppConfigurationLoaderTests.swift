@@ -8,8 +8,8 @@ final class AppConfigurationLoaderTests: XCTestCase {
         let configuration = try loader.load(from: values())
 
         XCTAssertEqual(configuration.environment, .development)
-        XCTAssertEqual(configuration.displayName, "BaseApp Dev")
-        XCTAssertEqual(configuration.bundleIdentifier, "com.yourcompany.baseapp.dev")
+        XCTAssertEqual(configuration.displayName, "ShelfSort Dev")
+        XCTAssertEqual(configuration.bundleIdentifier, "com.yourcompany.shelfsort.dev")
         XCTAssertEqual(configuration.apiBaseURL, URL(string: "https://example.invalid"))
         XCTAssertEqual(configuration.requestTimeout, 30)
         XCTAssertEqual(configuration.minimumLogLevel, .debug)
@@ -135,8 +135,8 @@ final class AppConfigurationLoaderTests: XCTestCase {
     private func values() -> [String: String] {
         [
             AppConfigurationLoader.Key.environment: "development",
-            AppConfigurationLoader.Key.displayName: "BaseApp Dev",
-            AppConfigurationLoader.Key.bundleIdentifier: "com.yourcompany.baseapp.dev",
+            AppConfigurationLoader.Key.displayName: "ShelfSort Dev",
+            AppConfigurationLoader.Key.bundleIdentifier: "com.yourcompany.shelfsort.dev",
             AppConfigurationLoader.Key.apiBaseURL: "https://example.invalid",
             AppConfigurationLoader.Key.requestTimeoutSeconds: "30",
             AppConfigurationLoader.Key.minimumLogLevel: "debug",

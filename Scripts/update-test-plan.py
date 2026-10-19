@@ -9,12 +9,12 @@ TEST_TARGETS = (
     ("BaseCoreTests", True),
     ("BaseDataTests", True),
     ("BaseUITests", True),
-    ("BaseAppUITests", False),
+    ("ShelfSortUITests", False),
 )
 
 repository_root = pathlib.Path(__file__).resolve().parent.parent
-project_file = repository_root / "BaseApp.xcodeproj" / "project.pbxproj"
-test_plan_file = repository_root / "BaseApp.xctestplan"
+project_file = repository_root / "ShelfSort.xcodeproj" / "project.pbxproj"
+test_plan_file = repository_root / "ShelfSort.xctestplan"
 
 if not project_file.is_file():
     print(f"error: generated project is missing: {project_file}", file=sys.stderr)
@@ -41,7 +41,7 @@ for target_name, parallelizable in TEST_TARGETS:
         {
             "parallelizable": parallelizable,
             "target": {
-                "containerPath": "container:BaseApp.xcodeproj",
+                "containerPath": "container:ShelfSort.xcodeproj",
                 "identifier": matches[0],
                 "name": target_name,
             },
@@ -60,7 +60,7 @@ test_plan = {
         "codeCoverage": True,
         "environmentVariableEntries": [
             {
-                "key": "BASEAPP_TESTING",
+                "key": "SHELF_SORT_TESTING",
                 "value": "1",
                 "isEnabled": True,
             }
@@ -75,4 +75,4 @@ rendered = json.dumps(test_plan, indent=2) + "\n"
 if not test_plan_file.is_file() or test_plan_file.read_text(encoding="utf-8") != rendered:
     test_plan_file.write_text(rendered, encoding="utf-8")
 
-print("Updated BaseApp.xctestplan with generated test target identifiers.")
+print("Updated ShelfSort.xctestplan with generated test target identifiers.")

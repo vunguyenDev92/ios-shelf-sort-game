@@ -2,20 +2,20 @@ import Foundation
 
 public struct AppConfigurationLoader: Sendable {
     public enum Key {
-        public static let environment = "BaseAppEnvironment"
+        public static let environment = "ShelfSortEnvironment"
         public static let displayName = "CFBundleDisplayName"
         public static let bundleIdentifier = "CFBundleIdentifier"
-        public static let apiBaseURL = "BaseAppAPIBaseURL"
-        public static let requestTimeoutSeconds = "BaseAppRequestTimeoutSeconds"
-        public static let minimumLogLevel = "BaseAppMinimumLogLevel"
-        public static let firebaseEnabled = "BaseAppFirebaseEnabled"
-        public static let advertisingEnabled = "BaseAppAdvertisingEnabled"
-        public static let trackingEnabled = "BaseAppTrackingEnabled"
+        public static let apiBaseURL = "ShelfSortAPIBaseURL"
+        public static let requestTimeoutSeconds = "ShelfSortRequestTimeoutSeconds"
+        public static let minimumLogLevel = "ShelfSortMinimumLogLevel"
+        public static let firebaseEnabled = "ShelfSortFirebaseEnabled"
+        public static let advertisingEnabled = "ShelfSortAdvertisingEnabled"
+        public static let trackingEnabled = "ShelfSortTrackingEnabled"
         public static let adMobApplicationID = "GADApplicationIdentifier"
-        public static let adMobBannerUnitID = "BaseAppAdMobBannerUnitID"
-        public static let adMobInterstitialUnitID = "BaseAppAdMobInterstitialUnitID"
-        public static let adMobRewardedUnitID = "BaseAppAdMobRewardedUnitID"
-        public static let storeProductIDs = "BaseAppStoreProductIDs"
+        public static let adMobBannerUnitID = "ShelfSortAdMobBannerUnitID"
+        public static let adMobInterstitialUnitID = "ShelfSortAdMobInterstitialUnitID"
+        public static let adMobRewardedUnitID = "ShelfSortAdMobRewardedUnitID"
+        public static let storeProductIDs = "ShelfSortStoreProductIDs"
         public static let trackingUsageDescription = "NSUserTrackingUsageDescription"
     }
 

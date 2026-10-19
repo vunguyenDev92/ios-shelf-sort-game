@@ -72,8 +72,8 @@ public struct AppConfiguration: Sendable {
 
     public init(
         environment: AppEnvironment,
-        displayName: String = "BaseApp",
-        bundleIdentifier: String = "com.yourcompany.baseapp.dev",
+        displayName: String = "ShelfSort",
+        bundleIdentifier: String = "com.yourcompany.shelfsort.dev",
         apiBaseURL: URL,
         requestTimeout: TimeInterval = 30,
         minimumLogLevel: LogLevel = .info,

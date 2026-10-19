@@ -7,7 +7,7 @@ xcuserdata/
 *.xcscmblueprint
 
 # Generated project (project.yml is authoritative)
-BaseApp.xcodeproj/
+ShelfSort.xcodeproj/
 
 # Swift Package Manager
 .build/
