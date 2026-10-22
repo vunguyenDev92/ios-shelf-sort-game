@@ -2,6 +2,7 @@ import BaseCore
 import SwiftUI
 
 struct ShelfSortItemPresentation {
+    let assetName: String
     let symbolName: String
     let title: String
     let color: Color
@@ -10,19 +11,19 @@ struct ShelfSortItemPresentation {
     static func forItem(_ item: ShelfSortItemType) -> ShelfSortItemPresentation {
         switch item {
         case .apple:
-            return .init(symbolName: "apple.logo", title: "Apple", color: .red, usesDarkForeground: false)
+            return .init(assetName: "ShelfSortApple", symbolName: "apple.logo", title: "Apple", color: .red, usesDarkForeground: false)
         case .milk:
-            return .init(symbolName: "carton", title: "Milk", color: .blue, usesDarkForeground: false)
+            return .init(assetName: "ShelfSortMilk", symbolName: "carton", title: "Milk", color: .blue, usesDarkForeground: false)
         case .bread:
-            return .init(symbolName: "birthday.cake", title: "Bread", color: .orange, usesDarkForeground: false)
+            return .init(assetName: "ShelfSortBread", symbolName: "birthday.cake", title: "Bread", color: .orange, usesDarkForeground: false)
         case .cheese:
-            return .init(symbolName: "square.fill", title: "Cheese", color: .yellow, usesDarkForeground: true)
+            return .init(assetName: "ShelfSortCheese", symbolName: "square.fill", title: "Cheese", color: .yellow, usesDarkForeground: true)
         case .fish:
-            return .init(symbolName: "fish", title: "Fish", color: .teal, usesDarkForeground: false)
+            return .init(assetName: "ShelfSortFish", symbolName: "fish", title: "Fish", color: .teal, usesDarkForeground: false)
         case .carrot:
-            return .init(symbolName: "carrot", title: "Carrot", color: .orange, usesDarkForeground: false)
+            return .init(assetName: "ShelfSortCarrot", symbolName: "carrot", title: "Carrot", color: .orange, usesDarkForeground: false)
         case .egg:
-            return .init(symbolName: "oval.fill", title: "Egg", color: .white, usesDarkForeground: true)
+            return .init(assetName: "ShelfSortEgg", symbolName: "oval.fill", title: "Egg", color: .white, usesDarkForeground: true)
         }
     }
 }
@@ -36,12 +37,10 @@ struct ShelfSortItemView: View {
     var body: some View {
         let presentation = ShelfSortItemPresentation.forItem(item)
         ZStack {
-            Circle()
-                .fill(presentation.color.gradient)
-                .overlay(Circle().stroke(.white.opacity(0.45), lineWidth: 1))
-            Image(systemName: presentation.symbolName)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(presentation.usesDarkForeground ? .black.opacity(0.65) : .white)
+            Image(presentation.assetName)
+                .resizable()
+                .scaledToFit()
+                .shadow(color: .black.opacity(0.2), radius: 3, y: 3)
         }
         .frame(width: size, height: size)
         .opacity(opacity)

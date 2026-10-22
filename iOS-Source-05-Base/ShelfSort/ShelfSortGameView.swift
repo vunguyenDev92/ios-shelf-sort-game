@@ -249,6 +249,11 @@ struct ShelfSortGameView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     .zIndex(10)
             }
+            if let loadingLevelIndex = viewModel.loadingLevelIndex, viewModel.board != nil {
+                levelLoadingOverlay(level: loadingLevelIndex + 1)
+                    .transition(.opacity)
+                    .zIndex(20)
+            }
         }
         .preferredColorScheme(.dark)
         .task {
@@ -299,24 +304,22 @@ struct ShelfSortGameView: View {
                                 .accessibilityIdentifier("shelfSort.title")
                         }
 
-                        ZStack {
-                            Capsule()
-                                .fill(ShelfSortHomePalette.goldGlow.opacity(0.38))
-                                .frame(width: 21, height: 570)
-                                .blur(radius: 11)
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [ShelfSortHomePalette.goldLight, ShelfSortHomePalette.gold, ShelfSortHomePalette.goldLight],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .frame(width: 11, height: 570)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("LEVELS")
+                                .font(.system(size: 13, weight: .black, design: .rounded))
+                                .tracking(2)
+                                .foregroundStyle(.white.opacity(0.78))
+                                .padding(.horizontal, 4)
 
-                            VStack(spacing: 30) {
-                                ForEach([4, 3, 2, 1], id: \.self) { level in
-                                    let levelIndex = level - 1
+                            LazyVGrid(
+                                columns: [
+                                    GridItem(.flexible(), spacing: 16),
+                                    GridItem(.flexible(), spacing: 16)
+                                ],
+                                spacing: 18
+                            ) {
+                                ForEach(0..<viewModel.levelCount, id: \.self) { levelIndex in
+                                    let level = levelIndex + 1
                                     let isUnlocked = viewModel.isLevelUnlocked(levelIndex)
                                     ShelfSortLevelCard(
                                         level: level,
@@ -325,18 +328,24 @@ struct ShelfSortGameView: View {
                                         isUnlocking: viewModel.lastUnlockedLevel == levelIndex
                                     ) {
                                         guard isUnlocked else { return }
-                                        viewModel.selectLevel(at: max(level - 1, 0))
-                                        screen = .game
+                                        Task {
+                                            await viewModel.selectLevel(at: levelIndex)
+                                            guard viewModel.errorMessage == nil else { return }
+                                            screen = .game
+                                        }
                                     }
+                                    .frame(maxWidth: .infinity)
                                 }
                             }
                         }
-                        .frame(height: 570)
                         .padding(.top, 4)
 
                         ShelfSortPillButton(title: "PLAY", tint: ShelfSortHomePalette.green) {
-                            viewModel.startSelectedLevel()
-                            screen = .game
+                            Task {
+                                await viewModel.startSelectedLevel()
+                                guard viewModel.errorMessage == nil else { return }
+                                screen = .game
+                            }
                         }
                         .accessibilityIdentifier("shelfSort.play")
                         .padding(.horizontal, 32)
@@ -543,9 +552,13 @@ struct ShelfSortGameView: View {
 
     private var controls: some View {
         HStack(spacing: 11) {
-            gameButton(title: "PREVIOUS", icon: "chevron.left", tint: ShelfSortTheme.card, action: viewModel.previousLevel)
+            gameButton(title: "PREVIOUS", icon: "chevron.left", tint: ShelfSortTheme.card) {
+                Task { await viewModel.previousLevel() }
+            }
             gameButton(title: "RESTART", icon: "arrow.counterclockwise", tint: ShelfSortTheme.gold, action: viewModel.restart)
-            gameButton(title: "NEXT", icon: "chevron.right", tint: ShelfSortTheme.card, action: viewModel.nextLevel)
+            gameButton(title: "NEXT", icon: "chevron.right", tint: ShelfSortTheme.card) {
+                Task { await viewModel.nextLevel() }
+            }
         }
         .disabled(viewModel.isResolving)
     }
@@ -566,6 +579,31 @@ struct ShelfSortGameView: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(ShelfSortTheme.cardStroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+
+    private func levelLoadingOverlay(level: Int) -> some View {
+        ZStack {
+            Color.black.opacity(0.64)
+                .ignoresSafeArea()
+            VStack(spacing: 14) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
+                Text("PREPARING LEVEL \(level)…")
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 30)
+            .padding(.vertical, 26)
+            .background(ShelfSortTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(ShelfSortTheme.cardStroke, lineWidth: 2)
+            }
+            .shadow(color: .black.opacity(0.45), radius: 20, y: 10)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Preparing level \(level)")
     }
 
     @ViewBuilder

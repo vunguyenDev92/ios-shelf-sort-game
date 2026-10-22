@@ -1,0 +1,4 @@
+project_id = "cbegdbdxsyndqgibfdct"
+
+[functions.generate-shelf-sort-boards]
+verify_jwt = false

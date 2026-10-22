@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor
 final class ShelfSortGameViewModel: ObservableObject {
-    @Published private(set) var levels: [ShelfSortGeneratedLevel] = []
+    @Published private(set) var levelCount = 0
     @Published private(set) var selectedLevelIndex = 0
     @Published private(set) var board: ShelfSortBoard?
     @Published private(set) var moveCount = 0
@@ -17,14 +17,19 @@ final class ShelfSortGameViewModel: ObservableObject {
     @Published private(set) var isResolving = false
     @Published private(set) var activeComboIndex: Int?
     @Published private(set) var removedPositions: Set<ShelfSortSlotPosition> = []
+    @Published private(set) var loadingLevelIndex: Int?
     @Published var errorMessage: String?
 
     private let loader: ShelfSortLevelLoader
     private let sleep: @Sendable (UInt64) async -> Void
     private let timerSleep: @Sendable (UInt64) async -> Void
     private static let progressKey = "shelfSort.highestUnlockedLevel"
+    private var levelConfigurations: [ShelfSortLevelConfig] = []
+    private var generatedLevels: [Int: ShelfSortGeneratedLevel] = [:]
+    private var generationTasks: [Int: Task<ShelfSortGeneratedLevel, Error>] = [:]
     private var transitionTask: Task<Void, Never>?
     private var timerTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
 
     init(
         loader: ShelfSortLevelLoader = .init(),
@@ -44,6 +49,8 @@ final class ShelfSortGameViewModel: ObservableObject {
     deinit {
         transitionTask?.cancel()
         timerTask?.cancel()
+        prefetchTask?.cancel()
+        generationTasks.values.forEach { $0.cancel() }
     }
 
     func load() async {
@@ -51,34 +58,120 @@ final class ShelfSortGameViewModel: ObservableObject {
         stopTimer()
         do {
             let catalog = try loader.loadCatalog()
-            let loadedLevels = try await Task.detached(priority: .userInitiated) {
-                try ShelfSortLevelLoader.generateLevels(from: catalog)
-            }.value
-            guard !Task.isCancelled else { return }
-            levels = loadedLevels
-            highestUnlockedLevel = min(
-                max(highestUnlockedLevel, 0),
-                max(loadedLevels.count - 1, 0)
-            )
-            guard !loadedLevels.isEmpty else {
+            guard !catalog.levels.isEmpty else {
                 errorMessage = "No Shelf Sort levels are available."
                 return
             }
+
+            generationTasks.values.forEach { $0.cancel() }
+            prefetchTask?.cancel()
+            levelConfigurations = catalog.levels
+            generatedLevels = [:]
+            generationTasks = [:]
+            levelCount = catalog.levels.count
+            highestUnlockedLevel = min(
+                max(highestUnlockedLevel, 0),
+                max(levelCount - 1, 0)
+            )
             errorMessage = nil
-            selectLevel(at: 0)
+            await selectLevel(at: 0)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
-    func selectLevel(at index: Int) {
-        guard isLevelUnlocked(index) else { return }
+    func selectLevel(at index: Int) async {
+        guard isLevelUnlocked(index), loadingLevelIndex == nil else { return }
+        loadingLevelIndex = index
+        defer { loadingLevelIndex = nil }
+
+        do {
+            let level = try await level(at: index)
+            guard !Task.isCancelled else { return }
+            apply(level, at: index)
+            errorMessage = nil
+            prefetchLevel(after: index)
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func restart() {
+        guard let level = generatedLevels[selectedLevelIndex] else { return }
+        apply(level, at: selectedLevelIndex)
+    }
+
+    func startSelectedLevel() async {
+        await selectLevel(at: selectedLevelIndex)
+    }
+
+    func nextLevel() async {
+        guard levelCount > 0 else { return }
+        let nextIndex = selectedLevelIndex + 1
+        guard isLevelUnlocked(nextIndex) else { return }
+        await selectLevel(at: nextIndex)
+    }
+
+    func previousLevel() async {
+        guard levelCount > 0 else { return }
+        await selectLevel(at: max(selectedLevelIndex - 1, 0))
+    }
+
+    func isLevelUnlocked(_ index: Int) -> Bool {
+        (0..<levelCount).contains(index) && index <= highestUnlockedLevel
+    }
+
+    private func level(at index: Int) async throws -> ShelfSortGeneratedLevel {
+        if let level = generatedLevels[index] {
+            return level
+        }
+
+        let task: Task<ShelfSortGeneratedLevel, Error>
+        if let existingTask = generationTasks[index] {
+            task = existingTask
+        } else {
+            let configuration = levelConfigurations[index]
+            task = Task.detached(priority: .userInitiated) {
+                try ShelfSortLevelLoader.generateLevel(from: configuration)
+            }
+            generationTasks[index] = task
+        }
+
+        do {
+            let level = try await task.value
+            guard !Task.isCancelled else { throw CancellationError() }
+            generatedLevels[index] = level
+            generationTasks[index] = nil
+            return level
+        } catch {
+            generationTasks[index] = nil
+            throw error
+        }
+    }
+
+    private func prefetchLevel(after index: Int) {
+        let nextIndex = index + 1
+        guard levelConfigurations.indices.contains(nextIndex),
+              generatedLevels[nextIndex] == nil,
+              generationTasks[nextIndex] == nil
+        else { return }
+
+        prefetchTask?.cancel()
+        prefetchTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            _ = try? await self.level(at: nextIndex)
+        }
+    }
+
+    private func apply(_ level: ShelfSortGeneratedLevel, at index: Int) {
         transitionTask?.cancel()
         stopTimer()
         selectedLevelIndex = index
-        board = levels[index].board
+        board = level.board
         moveCount = 0
-        remainingTime = max(levels[index].timeLimit, 0)
+        remainingTime = max(level.timeLimit, 0)
         isTimeExpired = remainingTime <= 0
         isPaused = false
         didCompleteLevel = false
@@ -87,30 +180,6 @@ final class ShelfSortGameViewModel: ObservableObject {
         activeComboIndex = nil
         removedPositions = []
         startTimer()
-    }
-
-    func restart() {
-        selectLevel(at: selectedLevelIndex)
-    }
-
-    func startSelectedLevel() {
-        selectLevel(at: selectedLevelIndex)
-    }
-
-    func nextLevel() {
-        guard !levels.isEmpty else { return }
-        let nextIndex = selectedLevelIndex + 1
-        guard isLevelUnlocked(nextIndex) else { return }
-        selectLevel(at: nextIndex)
-    }
-
-    func previousLevel() {
-        guard !levels.isEmpty else { return }
-        selectLevel(at: max(selectedLevelIndex - 1, 0))
-    }
-
-    func isLevelUnlocked(_ index: Int) -> Bool {
-        levels.indices.contains(index) && index <= highestUnlockedLevel
     }
 
     func pause() {
@@ -178,7 +247,7 @@ final class ShelfSortGameViewModel: ObservableObject {
 
     private func unlockNextLevel(after completedIndex: Int) {
         let nextIndex = completedIndex + 1
-        guard levels.indices.contains(nextIndex), nextIndex > highestUnlockedLevel else { return }
+        guard (0..<levelCount).contains(nextIndex), nextIndex > highestUnlockedLevel else { return }
         highestUnlockedLevel = nextIndex
         lastUnlockedLevel = nextIndex
         // Keep the completed board intact until Home is shown. PLAY loads this
