@@ -51,6 +51,91 @@
         "twoStarsMaximumMoves": null
       },
       "seed": 303
+    },
+    {
+      "id": 4,
+      "rows": 3,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread"],
+      "setsPerType": 1,
+      "emptySlots": 9,
+      "maxDepth": 3,
+      "timeLimit": 180,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 404
+    },
+    {
+      "id": 5,
+      "rows": 3,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread", "cheese"],
+      "setsPerType": 1,
+      "emptySlots": 6,
+      "maxDepth": 3,
+      "timeLimit": 210,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 505
+    },
+    {
+      "id": 6,
+      "rows": 4,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish"],
+      "setsPerType": 1,
+      "emptySlots": 9,
+      "maxDepth": 3,
+      "timeLimit": 240,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 606
+    },
+    {
+      "id": 7,
+      "rows": 4,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot"],
+      "setsPerType": 1,
+      "emptySlots": 6,
+      "maxDepth": 3,
+      "timeLimit": 270,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 707
+    },
+    {
+      "id": 8,
+      "rows": 4,
+      "columns": 6,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot", "egg"],
+      "setsPerType": 1,
+      "emptySlots": 3,
+      "maxDepth": 3,
+      "timeLimit": 300,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": null,
+        "twoStarsMaximumMoves": null
+      },
+      "seed": 808
     }
   ]
 }

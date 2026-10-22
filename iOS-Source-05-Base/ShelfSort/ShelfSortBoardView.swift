@@ -30,37 +30,32 @@ struct ShelfSortBoardView: View {
     var body: some View {
         GeometryReader { proxy in
             let maximumColumns = max(board.rows.map(\.count).max() ?? 1, 1)
-            let shelfCount = max(
+            let cabinetColumns = max(
                 (maximumColumns + ShelfSortRules.slotsPerShelf - 1) / ShelfSortRules.slotsPerShelf,
                 1
             )
-            let availableWidth = max(proxy.size.width - BaseSpacing.medium * 2, 0)
-            let slotGaps = CGFloat(max(maximumColumns - 1, 0)) * BaseSpacing.small
-            let shelfPadding = CGFloat(shelfCount * 2) * BaseSpacing.small
-            let itemSize = min(
-                max(
-                    (availableWidth - slotGaps - shelfPadding) / CGFloat(maximumColumns),
-                    BaseSize.minimumTouchTarget
-                ),
-                88
+            let cabinetRows = max(
+                (board.rows.count + ShelfSortRules.slotsPerShelf - 1) / ShelfSortRules.slotsPerShelf,
+                1
             )
+            let cabinetSpacing = BaseSpacing.small
+            let cabinetWidth = max(
+                (proxy.size.width - CGFloat(cabinetColumns - 1) * cabinetSpacing) / CGFloat(cabinetColumns),
+                0
+            )
+            let itemSize = min(max(cabinetWidth * 0.23, 30), 88)
 
             ZStack(alignment: .topLeading) {
                 VStack(spacing: BaseSpacing.medium) {
-                    ForEach(Array(board.rows.enumerated()), id: \.offset) { rowIndex, row in
-                        let shelves = shelfGroups(for: row)
-                        HStack(spacing: BaseSpacing.small) {
-                            ForEach(Array(shelves.enumerated()), id: \.offset) { shelfIndex, shelf in
-                                HStack(spacing: BaseSpacing.small) {
-                                    ForEach(Array(shelf.enumerated()), id: \.element.id) { itemIndex, slot in
-                                        let columnIndex = shelfIndex * ShelfSortRules.slotsPerShelf + itemIndex
-                                        let position = ShelfSortSlotPosition(row: rowIndex, column: columnIndex)
-                                        slotView(slot, at: position, size: itemSize)
-                                    }
-                                }
-                                .padding(.vertical, BaseSpacing.small)
-                                .padding(.horizontal, BaseSpacing.small)
-                                .background(shelfBackground)
+                    ForEach(0..<cabinetRows, id: \.self) { cabinetRow in
+                        HStack(spacing: cabinetSpacing) {
+                            ForEach(0..<cabinetColumns, id: \.self) { cabinetColumn in
+                                cabinetView(
+                                    rowStart: cabinetRow * ShelfSortRules.slotsPerShelf,
+                                    columnStart: cabinetColumn * ShelfSortRules.slotsPerShelf,
+                                    size: cabinetWidth,
+                                    itemSize: itemSize
+                                )
                             }
                         }
                     }
@@ -82,42 +77,44 @@ struct ShelfSortBoardView: View {
         }
     }
 
-    private var shelfBackground: some View {
-        RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.55, green: 0.31, blue: 0.21),
-                        Color(red: 0.31, green: 0.16, blue: 0.15)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
-            }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 2) {
-                    Capsule()
-                        .fill(Color(red: 0.16, green: 0.08, blue: 0.09).opacity(0.8))
-                        .frame(height: 6)
-                    Capsule()
-                        .fill(Color(red: 0.83, green: 0.48, blue: 0.24).opacity(0.55))
-                        .frame(height: 2)
+    private func cabinetView(
+        rowStart: Int,
+        columnStart: Int,
+        size: CGFloat,
+        itemSize: CGFloat
+    ) -> some View {
+        ZStack {
+            Image("ShelfSortShelf")
+                .resizable()
+                .scaledToFit()
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                ForEach(0..<ShelfSortRules.slotsPerShelf, id: \.self) { rowOffset in
+                    HStack(spacing: 0) {
+                        ForEach(0..<ShelfSortRules.slotsPerShelf, id: \.self) { columnOffset in
+                            let position = ShelfSortSlotPosition(
+                                row: rowStart + rowOffset,
+                                column: columnStart + columnOffset
+                            )
+                            Group {
+                                if let slot = board.slot(at: position) {
+                                    slotView(slot, at: position, size: itemSize)
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(maxHeight: .infinity)
                 }
-                .padding(.horizontal, 7)
-                .padding(.bottom, 5)
             }
-    }
-
-    private func shelfGroups(for row: [ShelfSortSlot]) -> [[ShelfSortSlot]] {
-        guard !row.isEmpty else { return [] }
-
-        return stride(from: 0, to: row.count, by: ShelfSortRules.slotsPerShelf).map { start in
-            Array(row[start..<min(start + ShelfSortRules.slotsPerShelf, row.count)])
+            .padding(.top, size * 0.145)
+            .padding(.horizontal, size * 0.095)
+            .padding(.bottom, size * 0.105)
         }
+        .frame(width: size, height: size)
     }
 
     @ViewBuilder

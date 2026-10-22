@@ -45,13 +45,17 @@ struct ShelfSortLevelLoader {
         }
     }
 
-    static func generateLevels(from catalog: ShelfSortLevelCatalog) throws -> [ShelfSortGeneratedLevel] {
+    static func generateLevel(from configuration: ShelfSortLevelConfig) throws -> ShelfSortGeneratedLevel {
         let generator = ShelfSortLevelGenerator(maximumAttempts: 128)
         do {
-            return try catalog.levels.map { try generator.generate(from: $0) }
+            return try generator.generate(from: configuration)
         } catch {
             throw LoaderError.noSolvableLevel
         }
+    }
+
+    static func generateLevels(from catalog: ShelfSortLevelCatalog) throws -> [ShelfSortGeneratedLevel] {
+        try catalog.levels.map { try generateLevel(from: $0) }
     }
 
     func loadLevels() throws -> [ShelfSortGeneratedLevel] {
