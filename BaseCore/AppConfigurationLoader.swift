@@ -6,6 +6,7 @@ public struct AppConfigurationLoader: Sendable {
         public static let displayName = "CFBundleDisplayName"
         public static let bundleIdentifier = "CFBundleIdentifier"
         public static let apiBaseURL = "ShelfSortAPIBaseURL"
+        public static let supabasePublishableKey = "ShelfSortSupabasePublishableKey"
         public static let requestTimeoutSeconds = "ShelfSortRequestTimeoutSeconds"
         public static let minimumLogLevel = "ShelfSortMinimumLogLevel"
         public static let firebaseEnabled = "ShelfSortFirebaseEnabled"
@@ -24,6 +25,7 @@ public struct AppConfigurationLoader: Sendable {
         Key.displayName,
         Key.bundleIdentifier,
         Key.apiBaseURL,
+        Key.supabasePublishableKey,
         Key.requestTimeoutSeconds,
         Key.minimumLogLevel,
         Key.firebaseEnabled,
@@ -95,6 +97,10 @@ public struct AppConfigurationLoader: Sendable {
             displayName: try requiredValue(for: Key.displayName, in: values),
             bundleIdentifier: try requiredValue(for: Key.bundleIdentifier, in: values),
             apiBaseURL: try parseURL(values),
+            supabasePublishableKey: try requiredValue(
+                for: Key.supabasePublishableKey,
+                in: values
+            ),
             requestTimeout: try parseTimeout(values),
             minimumLogLevel: try parseLogLevel(values),
             integrations: integrations,

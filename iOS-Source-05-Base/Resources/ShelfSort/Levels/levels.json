@@ -3,11 +3,12 @@
   "levels": [
     {
       "id": 1,
+      "difficulty": "easy",
       "rows": 2,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread"],
       "setsPerType": 1,
-      "emptySlots": 6,
+      "emptySlots": 15,
       "maxDepth": 3,
       "timeLimit": 120,
       "starThresholds": {
@@ -20,11 +21,12 @@
     },
     {
       "id": 2,
+      "difficulty": "easy",
       "rows": 3,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk"],
       "setsPerType": 1,
-      "emptySlots": 14,
+      "emptySlots": 23,
       "maxDepth": 3,
       "timeLimit": 150,
       "starThresholds": {
@@ -37,11 +39,12 @@
     },
     {
       "id": 3,
+      "difficulty": "easy",
       "rows": 3,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk"],
       "setsPerType": 1,
-      "emptySlots": 14,
+      "emptySlots": 23,
       "maxDepth": 3,
       "timeLimit": 180,
       "starThresholds": {
@@ -54,11 +57,12 @@
     },
     {
       "id": 4,
+      "difficulty": "hard",
       "rows": 3,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread"],
       "setsPerType": 1,
-      "emptySlots": 9,
+      "emptySlots": 18,
       "maxDepth": 3,
       "timeLimit": 180,
       "starThresholds": {
@@ -71,11 +75,12 @@
     },
     {
       "id": 5,
+      "difficulty": "hard",
       "rows": 3,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread", "cheese"],
       "setsPerType": 1,
-      "emptySlots": 6,
+      "emptySlots": 15,
       "maxDepth": 3,
       "timeLimit": 210,
       "starThresholds": {
@@ -88,11 +93,12 @@
     },
     {
       "id": 6,
+      "difficulty": "hard",
       "rows": 4,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread", "cheese", "fish"],
       "setsPerType": 1,
-      "emptySlots": 9,
+      "emptySlots": 21,
       "maxDepth": 3,
       "timeLimit": 240,
       "starThresholds": {
@@ -105,11 +111,12 @@
     },
     {
       "id": 7,
+      "difficulty": "superHard",
       "rows": 4,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot"],
       "setsPerType": 1,
-      "emptySlots": 6,
+      "emptySlots": 18,
       "maxDepth": 3,
       "timeLimit": 270,
       "starThresholds": {
@@ -118,15 +125,30 @@
         "threeStarsMaximumMoves": null,
         "twoStarsMaximumMoves": null
       },
+      "shelfLayouts": [
+        { "id": "l7-r0-left", "rowStart": 0, "rowEnd": 1, "columnStart": 0, "columnEnd": 3, "style": "compartment" },
+        { "id": "l7-r0-center", "rowStart": 0, "rowEnd": 1, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l7-r0-right", "rowStart": 0, "rowEnd": 1, "columnStart": 6, "columnEnd": 9, "style": "compartment" },
+        { "id": "l7-r1-left", "rowStart": 1, "rowEnd": 2, "columnStart": 0, "columnEnd": 3, "style": "compartment" },
+        { "id": "l7-r1-center", "rowStart": 1, "rowEnd": 2, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l7-r1-right", "rowStart": 1, "rowEnd": 2, "columnStart": 6, "columnEnd": 9, "style": "compartment" },
+        { "id": "l7-r2-left", "rowStart": 2, "rowEnd": 3, "columnStart": 0, "columnEnd": 3, "style": "displayLedge" },
+        { "id": "l7-r2-center", "rowStart": 2, "rowEnd": 3, "columnStart": 3, "columnEnd": 6, "style": "displayLedge" },
+        { "id": "l7-r2-right", "rowStart": 2, "rowEnd": 3, "columnStart": 6, "columnEnd": 9, "style": "displayLedge" },
+        { "id": "l7-r3-left", "rowStart": 3, "rowEnd": 4, "columnStart": 0, "columnEnd": 3, "style": "cubbies" },
+        { "id": "l7-r3-center", "rowStart": 3, "rowEnd": 4, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l7-r3-right", "rowStart": 3, "rowEnd": 4, "columnStart": 6, "columnEnd": 9, "style": "cubbies" }
+      ],
       "seed": 707
     },
     {
       "id": 8,
+      "difficulty": "superHard",
       "rows": 4,
-      "columns": 6,
+      "columns": 9,
       "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot", "egg"],
       "setsPerType": 1,
-      "emptySlots": 3,
+      "emptySlots": 15,
       "maxDepth": 3,
       "timeLimit": 300,
       "starThresholds": {
@@ -135,7 +157,93 @@
         "threeStarsMaximumMoves": null,
         "twoStarsMaximumMoves": null
       },
+      "shelfLayouts": [
+        { "id": "l8-r0-left", "rowStart": 0, "rowEnd": 1, "columnStart": 0, "columnEnd": 3, "style": "compartment" },
+        { "id": "l8-r0-center", "rowStart": 0, "rowEnd": 1, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l8-r0-right", "rowStart": 0, "rowEnd": 1, "columnStart": 6, "columnEnd": 9, "style": "compartment" },
+        { "id": "l8-r1-left", "rowStart": 1, "rowEnd": 2, "columnStart": 0, "columnEnd": 3, "style": "displayLedge" },
+        { "id": "l8-r1-center", "rowStart": 1, "rowEnd": 2, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l8-r1-right", "rowStart": 1, "rowEnd": 2, "columnStart": 6, "columnEnd": 9, "style": "displayLedge" },
+        { "id": "l8-r2-left", "rowStart": 2, "rowEnd": 3, "columnStart": 0, "columnEnd": 3, "style": "cubbies" },
+        { "id": "l8-r2-center", "rowStart": 2, "rowEnd": 3, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l8-r2-right", "rowStart": 2, "rowEnd": 3, "columnStart": 6, "columnEnd": 9, "style": "cubbies" },
+        { "id": "l8-r3-left", "rowStart": 3, "rowEnd": 4, "columnStart": 0, "columnEnd": 3, "style": "cubbies" },
+        { "id": "l8-r3-center", "rowStart": 3, "rowEnd": 4, "columnStart": 3, "columnEnd": 6, "style": "compartment" },
+        { "id": "l8-r3-right", "rowStart": 3, "rowEnd": 4, "columnStart": 6, "columnEnd": 9, "style": "cubbies" }
+      ],
       "seed": 808
+    },
+    {
+      "id": 9,
+      "difficulty": "hard",
+      "rows": 4,
+      "columns": 9,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish"],
+      "setsPerType": 2,
+      "emptySlots": 18,
+      "maxDepth": 3,
+      "timeLimit": 260,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.55,
+        "twoStarsTimeRatio": 0.28,
+        "threeStarsMaximumMoves": 20,
+        "twoStarsMaximumMoves": 30
+      },
+      "seed": 909
+    },
+    {
+      "id": 10,
+      "difficulty": "superHard",
+      "rows": 4,
+      "columns": 9,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot"],
+      "setsPerType": 2,
+      "emptySlots": 18,
+      "maxDepth": 3,
+      "timeLimit": 285,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.55,
+        "twoStarsTimeRatio": 0.28,
+        "threeStarsMaximumMoves": 22,
+        "twoStarsMaximumMoves": 34
+      },
+      "seed": 1010
+    },
+    {
+      "id": 11,
+      "difficulty": "superHard",
+      "rows": 4,
+      "columns": 9,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot", "egg"],
+      "setsPerType": 2,
+      "emptySlots": 15,
+      "maxDepth": 3,
+      "timeLimit": 310,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.52,
+        "twoStarsTimeRatio": 0.26,
+        "threeStarsMaximumMoves": 24,
+        "twoStarsMaximumMoves": 36
+      },
+      "seed": 1111
+    },
+    {
+      "id": 12,
+      "difficulty": "superHard",
+      "rows": 5,
+      "columns": 9,
+      "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot", "egg"],
+      "setsPerType": 2,
+      "emptySlots": 24,
+      "maxDepth": 3,
+      "timeLimit": 360,
+      "starThresholds": {
+        "threeStarsTimeRatio": 0.5,
+        "twoStarsTimeRatio": 0.25,
+        "threeStarsMaximumMoves": 32,
+        "twoStarsMaximumMoves": 46
+      },
+      "seed": 1212
     }
   ]
 }

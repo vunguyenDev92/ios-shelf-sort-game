@@ -1,6 +1,6 @@
 # ShelfSort
 
-ShelfSort is an XcodeGen-based iOS project. The repository is designed to build without Firebase credentials; local Firebase configuration is optional and ignored by Git.
+ShelfSort is an XcodeGen-based iOS project. The iOS app loads pre-generated boards through the Supabase `get_shelf_sort_board` RPC and stores them in an expiring disk cache; gameplay does not generate or solve boards at runtime. The repository is designed to build without Firebase credentials; local Firebase configuration is optional and ignored by Git.
 
 ## Requirements
 
@@ -62,6 +62,24 @@ make ci
 ```
 
 For the normal checkout, omit these overrides: the defaults are already inside the repository on the mounted volume.
+
+## Supabase board configuration
+
+The shared build configuration points at the project Supabase URL and contains only its public publishable key. These values are embedded in the app and are safe to expose; database RLS and RPC grants remain the authorization boundary. Override `API_BASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the ignored `Configuration/Local.xcconfig` when targeting another Supabase project. Never put a service-role key or the board-generator secret in an iOS configuration.
+
+The app requests one board for each unlocked level and caches it for seven days. Restarting a level reuses the same board, and a previously cached board remains playable without a network request until it expires.
+
+### Automatic Supabase deployment
+
+The `Deploy Supabase` GitHub Actions workflow runs whenever Supabase migrations, functions, or configuration are merged into `main`. It applies pending migrations, deploys `generate-shelf-sort-boards`, and refills every active level to its configured pool size.
+
+Configure these GitHub Actions secrets in the repository's `production` environment:
+
+- `SUPABASE_ACCESS_TOKEN`: a Supabase personal access token authorized for the project.
+- `SUPABASE_DB_PASSWORD`: the database password used by `supabase db push`.
+- `SUPABASE_GENERATOR_SECRET`: the same value stored as the Edge Function's `SHELF_SORT_GENERATOR_SECRET` secret.
+
+The workflow does not expose service-role credentials to the iOS app. It can also be started manually from the GitHub Actions tab with `workflow_dispatch`.
 
 ## Firebase Development configuration
 

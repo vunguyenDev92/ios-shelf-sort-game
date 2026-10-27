@@ -63,6 +63,7 @@ public struct AppConfiguration: Sendable {
     public let displayName: String
     public let bundleIdentifier: String
     public let apiBaseURL: URL
+    public let supabasePublishableKey: String
     public let requestTimeout: TimeInterval
     public let minimumLogLevel: LogLevel
     public let integrations: IntegrationConfiguration
@@ -75,6 +76,7 @@ public struct AppConfiguration: Sendable {
         displayName: String = "ShelfSort",
         bundleIdentifier: String = "com.yourcompany.shelfsort.dev",
         apiBaseURL: URL,
+        supabasePublishableKey: String,
         requestTimeout: TimeInterval = 30,
         minimumLogLevel: LogLevel = .info,
         integrations: IntegrationConfiguration = .init(),
@@ -86,6 +88,7 @@ public struct AppConfiguration: Sendable {
         self.displayName = displayName
         self.bundleIdentifier = bundleIdentifier
         self.apiBaseURL = apiBaseURL
+        self.supabasePublishableKey = supabasePublishableKey
         self.requestTimeout = requestTimeout
         self.minimumLogLevel = minimumLogLevel
         self.integrations = integrations
@@ -99,4 +102,17 @@ public enum ConfigurationError: Error, Equatable, Sendable {
     case missingValue(key: String)
     case invalidValue(key: String, reason: String)
     case placeholderNotAllowed(key: String)
+}
+
+extension ConfigurationError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case let .missingValue(key):
+            return "The app configuration is missing \(key)."
+        case let .invalidValue(key, reason):
+            return "The app configuration value for \(key) is invalid. \(reason)"
+        case let .placeholderNotAllowed(key):
+            return "The app configuration value for \(key) cannot be a placeholder in Production."
+        }
+    }
 }

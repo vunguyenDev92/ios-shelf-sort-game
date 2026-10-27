@@ -39,6 +39,34 @@ private enum ShelfSortHomePalette {
     static let goldLight = Color(red: 1.00, green: 0.84, blue: 0.42)
     static let goldGlow = Color(red: 1.00, green: 0.72, blue: 0.18)
     static let red = Color(red: 1.00, green: 0.10, blue: 0.12)
+
+    static func levelColors(for difficulty: ShelfSortDifficulty) -> [Color] {
+        switch difficulty {
+        case .easy:
+            return [
+                Color(red: 0.16, green: 0.86, blue: 0.49),
+                Color(red: 0.00, green: 0.49, blue: 0.31),
+            ]
+        case .hard:
+            return [
+                Color(red: 1.00, green: 0.69, blue: 0.25),
+                Color(red: 0.91, green: 0.30, blue: 0.07),
+            ]
+        case .superHard:
+            return [
+                Color(red: 1.00, green: 0.31, blue: 0.25),
+                Color(red: 0.67, green: 0.03, blue: 0.10),
+            ]
+        }
+    }
+
+    static func levelStroke(for difficulty: ShelfSortDifficulty) -> Color {
+        switch difficulty {
+        case .easy: return Color(red: 0.00, green: 0.36, blue: 0.23)
+        case .hard: return woodLight
+        case .superHard: return Color(red: 1.00, green: 0.39, blue: 0.25)
+        }
+    }
 }
 
 private struct ShelfSortHomeBackground: View {
@@ -81,8 +109,19 @@ private struct ShelfSortHomeBackground: View {
     }
 }
 
+private extension ShelfSortDifficulty {
+    var accessibilityTitle: String {
+        switch self {
+        case .easy: return "Easy"
+        case .hard: return "Hard"
+        case .superHard: return "Very hard"
+        }
+    }
+}
+
 private struct ShelfSortLevelCard: View {
     let level: Int
+    let difficulty: ShelfSortDifficulty
     let isCurrent: Bool
     let isUnlocked: Bool
     let isUnlocking: Bool
@@ -104,7 +143,7 @@ private struct ShelfSortLevelCard: View {
                     .fill(
                         LinearGradient(
                             colors: isUnlocked
-                                ? [ShelfSortHomePalette.sand, Color(red: 0.86, green: 0.47, blue: 0.19)]
+                                ? ShelfSortHomePalette.levelColors(for: difficulty)
                                 : [Color(red: 0.24, green: 0.27, blue: 0.30), Color(red: 0.10, green: 0.14, blue: 0.18)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -115,7 +154,7 @@ private struct ShelfSortLevelCard: View {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .stroke(
                                 isUnlocked
-                                    ? ShelfSortHomePalette.woodLight.opacity(0.8)
+                                    ? ShelfSortHomePalette.levelStroke(for: difficulty).opacity(0.9)
                                     : Color.white.opacity(0.12),
                                 lineWidth: 3
                             )
@@ -146,7 +185,7 @@ private struct ShelfSortLevelCard: View {
         }
         .buttonStyle(.plain)
         .disabled(!isUnlocked)
-        .accessibilityLabel("Level \(level)")
+        .accessibilityLabel("Level \(level), \(difficulty.accessibilityTitle)")
         .accessibilityValue(isUnlocked ? (isCurrent ? "Current level" : "Unlocked level") : "Locked level")
         .onAppear {
             guard isUnlocking else { return }
@@ -203,11 +242,17 @@ private struct ShelfSortPillButton: View {
 }
 
 struct ShelfSortGameView: View {
-    @StateObject private var viewModel = ShelfSortGameViewModel()
+    @StateObject private var viewModel: ShelfSortGameViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var overlay: ShelfSortOverlay?
     @State private var screen: ShelfSortScreen = .home
     @State private var isMuted = false
+
+    init(boardProvider: any ShelfSortBoardProviding) {
+        _viewModel = StateObject(
+            wrappedValue: ShelfSortGameViewModel(boardProvider: boardProvider)
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -311,28 +356,28 @@ struct ShelfSortGameView: View {
                                 .foregroundStyle(.white.opacity(0.78))
                                 .padding(.horizontal, 4)
 
-                            LazyVGrid(
-                                columns: [
-                                    GridItem(.flexible(), spacing: 16),
-                                    GridItem(.flexible(), spacing: 16)
-                                ],
-                                spacing: 18
-                            ) {
-                                ForEach(0..<viewModel.levelCount, id: \.self) { levelIndex in
-                                    let level = levelIndex + 1
-                                    let isUnlocked = viewModel.isLevelUnlocked(levelIndex)
-                                    ShelfSortLevelCard(
-                                        level: level,
-                                        isCurrent: levelIndex == viewModel.selectedLevelIndex,
-                                        isUnlocked: isUnlocked,
-                                        isUnlocking: viewModel.lastUnlockedLevel == levelIndex
-                                    ) {
-                                        guard isUnlocked else { return }
-                                        Task {
-                                            await viewModel.selectLevel(at: levelIndex)
-                                            guard viewModel.errorMessage == nil else { return }
-                                            screen = .game
+                            LazyVStack(spacing: 14) {
+                                ForEach(Array((0..<viewModel.levelCount).reversed()), id: \.self) { levelIndex in
+                                    HStack(spacing: 16) {
+                                        levelFlowLine(levelIndex: levelIndex)
+
+                                        let level = levelIndex + 1
+                                        let isUnlocked = viewModel.isLevelUnlocked(levelIndex)
+                                        ShelfSortLevelCard(
+                                            level: level,
+                                            difficulty: viewModel.difficulty(forLevelAt: levelIndex),
+                                            isCurrent: levelIndex == viewModel.selectedLevelIndex,
+                                            isUnlocked: isUnlocked,
+                                            isUnlocking: viewModel.lastUnlockedLevel == levelIndex
+                                        ) {
+                                            guard isUnlocked else { return }
+                                            Task {
+                                                await viewModel.selectLevel(at: levelIndex)
+                                                guard viewModel.errorMessage == nil else { return }
+                                                screen = .game
+                                            }
                                         }
+                                        .frame(maxWidth: .infinity)
                                     }
                                     .frame(maxWidth: .infinity)
                                 }
@@ -357,13 +402,38 @@ struct ShelfSortGameView: View {
                 }
 
                 // Keeps the legacy UI-test anchor while the real board is opened with Play.
-                Color.clear
+                Text("Board ready")
                     .frame(width: 1, height: 1)
-                    .accessibilityElement(children: .ignore)
+                    .opacity(0.01)
                     .accessibilityIdentifier("shelfSort.board")
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    private func levelFlowLine(levelIndex: Int) -> some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(levelIndex == viewModel.levelCount - 1 ? Color.clear : ShelfSortHomePalette.gold.opacity(0.55))
+                .frame(width: 4)
+            ZStack {
+                Circle()
+                    .fill(
+                        viewModel.isLevelUnlocked(levelIndex)
+                            ? ShelfSortHomePalette.gold
+                            : Color.white.opacity(0.18)
+                    )
+                    .frame(width: 24, height: 24)
+                Circle()
+                    .fill(ShelfSortHomePalette.navy)
+                    .frame(width: 10, height: 10)
+            }
+            Rectangle()
+                .fill(levelIndex == 0 ? Color.clear : ShelfSortHomePalette.gold.opacity(0.55))
+                .frame(width: 4)
+        }
+        .frame(width: 30, height: 104)
+        .accessibilityHidden(true)
     }
 
     private func game(board: ShelfSortBoard) -> some View {
@@ -376,17 +446,17 @@ struct ShelfSortGameView: View {
                     stats
                     ShelfSortBoardView(
                         board: board,
+                        shelfLayouts: viewModel.shelfLayouts,
+                        isCenterElevatorEnabled: viewModel.difficulty == .superHard,
+                        completedMatchCount: viewModel.completedMatchCount,
                         isInputLocked: viewModel.isResolving || viewModel.isTimeExpired || viewModel.isPaused,
                         removedPositions: viewModel.removedPositions,
                         reduceMotion: reduceMotion
                     ) { source, target in
                         viewModel.move(from: source, to: target, reduceMotion: reduceMotion)
                     }
-                    .frame(minHeight: max(190, CGFloat(max(board.rows.count, 1)) * 148))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
-                    .background(boardCard)
+                    .aspectRatio(0.72, contentMode: .fit)
+                    .frame(maxWidth: min(proxy.size.width - horizontalPadding * 2, 560))
                     .accessibilityIdentifier("shelfSort.board")
                     controls
                 }
@@ -753,5 +823,5 @@ struct ShelfSortGameView: View {
 }
 
 #Preview {
-    ShelfSortGameView()
+    ContentView()
 }

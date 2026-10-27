@@ -5,7 +5,6 @@ struct ShelfSortLevelLoader {
     enum LoaderError: LocalizedError {
         case resourceMissing
         case invalidCatalog(ShelfSortLevelCatalogError)
-        case noSolvableLevel
 
         var errorDescription: String? {
             switch self {
@@ -13,8 +12,6 @@ struct ShelfSortLevelLoader {
                 return "Shelf Sort levels are not included in this build."
             case let .invalidCatalog(error):
                 return "Shelf Sort level data is invalid: \(error)."
-            case .noSolvableLevel:
-                return "No playable Shelf Sort level is available."
             }
         }
     }
@@ -45,20 +42,4 @@ struct ShelfSortLevelLoader {
         }
     }
 
-    static func generateLevel(from configuration: ShelfSortLevelConfig) throws -> ShelfSortGeneratedLevel {
-        let generator = ShelfSortLevelGenerator(maximumAttempts: 128)
-        do {
-            return try generator.generate(from: configuration)
-        } catch {
-            throw LoaderError.noSolvableLevel
-        }
-    }
-
-    static func generateLevels(from catalog: ShelfSortLevelCatalog) throws -> [ShelfSortGeneratedLevel] {
-        try catalog.levels.map { try generateLevel(from: $0) }
-    }
-
-    func loadLevels() throws -> [ShelfSortGeneratedLevel] {
-        try Self.generateLevels(from: loadCatalog())
-    }
 }

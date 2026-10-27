@@ -55,6 +55,17 @@ final class ShelfSortEngineTests: XCTestCase {
         XCTAssertEqual(result.steps.map { $0.removed.count }, [3, 3, 3])
     }
 
+    func testUnlocksSlotsAfterRequiredMatches() {
+        var board = ShelfSortBoard.fixture("A M B")
+        board.rows[0][1].state = .locked(unlockRowIndex: 2)
+
+        XCTAssertEqual(ShelfSortEngine.unlockSlots(afterCompletedMatches: 1, in: board), board)
+
+        let unlocked = ShelfSortEngine.unlockSlots(afterCompletedMatches: 2, in: board)
+        XCTAssertEqual(unlocked.rows[0][1].state, .normal)
+        XCTAssertEqual(unlocked.rows[0][1].front, .milk)
+    }
+
     func testWinAndLossDetection() {
         XCTAssertTrue(ShelfSortEngine.isWon(.fixture(". . / . .")))
         XCTAssertTrue(ShelfSortEngine.isLost(.fixture("A M / B C")))

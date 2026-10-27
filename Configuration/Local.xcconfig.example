@@ -13,5 +13,6 @@
 // ADMOB_INTERSTITIAL_UNIT_ID = ca-app-pub-0000000000000000/0000000000
 // ADMOB_REWARDED_UNIT_ID = ca-app-pub-0000000000000000/0000000000
 
-// API_BASE_URL = https:/$()/api.example.com
+// API_BASE_URL = https:/$()/your-project.supabase.co
+// SUPABASE_PUBLISHABLE_KEY = sb_publishable_your-project-key
 // STORE_PRODUCT_IDS = com.yourcompany.app.consumable.small,com.yourcompany.app.premium,com.yourcompany.app.subscription.monthly
