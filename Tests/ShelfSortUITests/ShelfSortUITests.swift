@@ -1,5 +1,6 @@
 import XCTest
 
+@MainActor
 final class ShelfSortUITests: XCTestCase {
     func testApplicationLaunches() {
         let application = XCUIApplication()
@@ -8,7 +9,7 @@ final class ShelfSortUITests: XCTestCase {
 
         XCTAssertEqual(application.state, .runningForeground)
         XCTAssertTrue(application.otherElements["shelfSort.game"].waitForExistence(timeout: 10))
-        XCTAssertTrue(application.otherElements["shelfSort.board"].exists)
+        XCTAssertTrue(application.descendants(matching: .any)["shelfSort.board"].waitForExistence(timeout: 10))
         XCTAssertTrue(application.staticTexts["Shelf Sort"].exists)
     }
 }

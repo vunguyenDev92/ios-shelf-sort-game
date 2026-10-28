@@ -90,6 +90,20 @@ public enum ShelfSortEngine {
         return result
     }
 
+    public static func unlockSlots(
+        afterCompletedMatches completedMatches: Int,
+        in board: ShelfSortBoard
+    ) -> ShelfSortBoard {
+        var result = board
+        for position in result.positions {
+            guard case let .locked(unlockRowIndex) = result.rows[position.row][position.column].state,
+                  completedMatches >= unlockRowIndex
+            else { continue }
+            result.rows[position.row][position.column].state = .normal
+        }
+        return result
+    }
+
     public static func isWon(_ board: ShelfSortBoard) -> Bool {
         board.rows.allSatisfy { $0.allSatisfy(\.isEmpty) }
     }

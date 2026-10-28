@@ -1,7 +1,8 @@
 // Shared, non-secret build settings.
 
 APP_DISPLAY_NAME = ShelfSort
-API_BASE_URL = https:/$()/example.invalid
+API_BASE_URL = https:/$()/cbegdbdxsyndqgibfdct.supabase.co
+SUPABASE_PUBLISHABLE_KEY = sb_publishable_lgVg2-KZoJVWb7liyYYfRg_iCiWzKJa
 REQUEST_TIMEOUT_SECONDS = 30
 MINIMUM_LOG_LEVEL = info
 

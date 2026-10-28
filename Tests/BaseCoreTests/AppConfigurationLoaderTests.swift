@@ -11,6 +11,7 @@ final class AppConfigurationLoaderTests: XCTestCase {
         XCTAssertEqual(configuration.displayName, "ShelfSort Dev")
         XCTAssertEqual(configuration.bundleIdentifier, "com.yourcompany.shelfsort.dev")
         XCTAssertEqual(configuration.apiBaseURL, URL(string: "https://example.invalid"))
+        XCTAssertEqual(configuration.supabasePublishableKey, "sb_publishable_test")
         XCTAssertEqual(configuration.requestTimeout, 30)
         XCTAssertEqual(configuration.minimumLogLevel, .debug)
         XCTAssertTrue(configuration.integrations.advertisingEnabled)
@@ -138,6 +139,7 @@ final class AppConfigurationLoaderTests: XCTestCase {
             AppConfigurationLoader.Key.displayName: "ShelfSort Dev",
             AppConfigurationLoader.Key.bundleIdentifier: "com.yourcompany.shelfsort.dev",
             AppConfigurationLoader.Key.apiBaseURL: "https://example.invalid",
+            AppConfigurationLoader.Key.supabasePublishableKey: "sb_publishable_test",
             AppConfigurationLoader.Key.requestTimeoutSeconds: "30",
             AppConfigurationLoader.Key.minimumLogLevel: "debug",
             AppConfigurationLoader.Key.firebaseEnabled: "NO",

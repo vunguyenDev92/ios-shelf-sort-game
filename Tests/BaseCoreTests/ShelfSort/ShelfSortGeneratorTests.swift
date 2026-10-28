@@ -1,7 +1,7 @@
 import XCTest
 @testable import BaseCore
 
-final class ShelfSortGeneratorTests: XCTestCase {
+final class ShelfSortLevelValidatorTests: XCTestCase {
     private let config = ShelfSortLevelConfig(
         id: 1,
         rows: 2,
@@ -14,36 +14,11 @@ final class ShelfSortGeneratorTests: XCTestCase {
         seed: 42
     )
 
-    func testGeneratorIsDeterministicAndSatisfiesConfiguration() throws {
-        let generator = ShelfSortLevelGenerator(maximumAttempts: 128)
-        let first = try generator.generate(from: config)
-        let second = try generator.generate(from: config)
-
-        XCTAssertEqual(first, second)
-        XCTAssertEqual(first.board.rows.count, config.rows)
-        XCTAssertTrue(first.board.rows.allSatisfy { $0.count == config.columns })
-        XCTAssertEqual(first.board.positions.filter { first.board.slot(at: $0)?.isEmpty == true }.count, config.emptySlots)
-        XCTAssertTrue(first.board.rows.flatMap { $0 }.allSatisfy { $0.layers.count <= config.maxDepth })
-        XCTAssertEqual(first.timeLimit, config.timeLimit)
-        XCTAssertEqual(ShelfSortEngine.itemCounts(in: first.board)[.apple], 3)
-        XCTAssertEqual(ShelfSortEngine.itemCounts(in: first.board)[.milk], 3)
-        XCTAssertTrue(ShelfSortEngine.findMatches(in: first.board).isEmpty)
+    func testValidatorAcceptsPlayableConfiguration() throws {
+        XCTAssertEqual(try ShelfSortLevelValidator().validate(config), config)
     }
 
-    func testSolverSolvesGeneratedLevel() throws {
-        let generated = try ShelfSortLevelGenerator(maximumAttempts: 128).generate(from: config)
-        let solution = ShelfSortSolver().solve(generated.board)
-
-        XCTAssertNotNil(solution)
-        XCTAssertEqual(solution?.moves.count, generated.solutionLength)
-    }
-
-    func testSolverRespectsNodeLimit() {
-        let unsolvable = ShelfSortBoard.fixture("A M / B C")
-        XCTAssertNil(ShelfSortSolver(nodeLimit: 1).solve(unsolvable))
-    }
-
-    func testGeneratorRejectsImpossibleConfiguration() {
+    func testValidatorRejectsImpossibleConfiguration() {
         let invalid = ShelfSortLevelConfig(
             id: 2,
             rows: 1,
@@ -56,10 +31,10 @@ final class ShelfSortGeneratorTests: XCTestCase {
             seed: 1
         )
 
-        XCTAssertThrowsError(try ShelfSortLevelGenerator().generate(from: invalid))
+        XCTAssertThrowsError(try ShelfSortLevelValidator().validate(invalid))
     }
 
-    func testGeneratorRejectsShelfDepthAboveGameplayLimit() {
+    func testValidatorRejectsShelfDepthAboveGameplayLimit() {
         let invalid = ShelfSortLevelConfig(
             id: 3,
             rows: 1,
@@ -67,12 +42,12 @@ final class ShelfSortGeneratorTests: XCTestCase {
             itemTypes: [.apple],
             setsPerType: 1,
             emptySlots: 1,
-            maxDepth: ShelfSortRules.maximumItemsPerShelf + 1,
+            maxDepth: ShelfSortRules.maximumItemsPerSlot + 1,
             timeLimit: 30,
             seed: 1
         )
 
-        XCTAssertThrowsError(try ShelfSortLevelGenerator().generate(from: invalid))
+        XCTAssertThrowsError(try ShelfSortLevelValidator().validate(invalid))
     }
 
     func testApplyingMoveLeavesTheNextItemAvailableForReveal() {

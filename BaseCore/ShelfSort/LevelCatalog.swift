@@ -76,7 +76,7 @@ public struct ShelfSortLevelCatalogLoader: Sendable {
                 throw ShelfSortLevelCatalogError.duplicateLevelID(level.id)
             }
             do {
-                _ = try ShelfSortLevelGenerator(maximumAttempts: 0).validateForCatalog(level)
+                _ = try ShelfSortLevelValidator().validate(level)
             } catch let error as ShelfSortGenerationError {
                 throw ShelfSortLevelCatalogError.invalidLevel(level.id, error)
             } catch {
@@ -90,8 +90,10 @@ public struct ShelfSortLevelCatalogLoader: Sendable {
     }
 }
 
-public extension ShelfSortLevelGenerator {
-    func validateForCatalog(_ config: ShelfSortLevelConfig) throws -> ShelfSortLevelConfig {
+public struct ShelfSortLevelValidator: Sendable {
+    public init() {}
+
+    public func validate(_ config: ShelfSortLevelConfig) throws -> ShelfSortLevelConfig {
         guard config.rows > 0, config.columns > 0 else {
             throw ShelfSortGenerationError.invalidConfiguration("Board dimensions must be positive.")
         }
@@ -101,11 +103,12 @@ public extension ShelfSortLevelGenerator {
         guard config.setsPerType > 0, config.maxDepth > 0, config.timeLimit > 0 else {
             throw ShelfSortGenerationError.invalidConfiguration("Sets, depth, and time limit must be positive.")
         }
-        guard config.maxDepth <= ShelfSortRules.maximumItemsPerShelf else {
+        guard config.maxDepth <= ShelfSortRules.maximumItemsPerSlot else {
             throw ShelfSortGenerationError.invalidConfiguration(
-                "Each shelf can contain at most " + String(ShelfSortRules.maximumItemsPerShelf) + " items."
+                "Each shelf position can contain at most " + String(ShelfSortRules.maximumItemsPerSlot) + " items."
             )
         }
+        try validateShelfLayouts(config)
         guard (0...1).contains(config.starThresholds.threeStarsTimeRatio),
               (0...1).contains(config.starThresholds.twoStarsTimeRatio),
               config.starThresholds.threeStarsTimeRatio >= config.starThresholds.twoStarsTimeRatio
@@ -122,5 +125,46 @@ public extension ShelfSortLevelGenerator {
             throw ShelfSortGenerationError.invalidConfiguration("Item count does not fit the configured slots and depth.")
         }
         return config
+    }
+
+    private func validateShelfLayouts(_ config: ShelfSortLevelConfig) throws {
+        let validPositions = Set(
+            (0..<config.rows).flatMap { row in
+                (0..<config.columns).map { column in
+                    ShelfSortSlotPosition(row: row, column: column)
+                }
+            }
+        )
+        var coveredPositions = Set<ShelfSortSlotPosition>()
+
+        for layout in config.shelfLayouts {
+            guard !layout.rowRange.isEmpty, !layout.columnRange.isEmpty,
+                  layout.rowRange.lowerBound >= 0,
+                  layout.columnRange.lowerBound >= 0,
+                  layout.rowRange.upperBound <= config.rows,
+                  layout.columnRange.upperBound <= config.columns
+            else {
+                throw ShelfSortGenerationError.invalidConfiguration(
+                    "Shelf layouts must be within the board dimensions."
+                )
+            }
+
+            for row in layout.rowRange {
+                for column in layout.columnRange {
+                    let position = ShelfSortSlotPosition(row: row, column: column)
+                    guard validPositions.contains(position), coveredPositions.insert(position).inserted else {
+                        throw ShelfSortGenerationError.invalidConfiguration(
+                            "Shelf layouts must cover each board position at most once."
+                        )
+                    }
+                }
+            }
+        }
+
+        guard coveredPositions == validPositions else {
+            throw ShelfSortGenerationError.invalidConfiguration(
+                "Shelf layouts must cover every board position."
+            )
+        }
     }
 }

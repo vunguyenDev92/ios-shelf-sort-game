@@ -159,6 +159,38 @@ targets:
   ShelfSort:
     type: application
     platform: iOS
+    info:
+      path: Configuration/ShelfSort-Info.plist
+      properties:
+        CFBundleDisplayName: "$(APP_DISPLAY_NAME)"
+        GADApplicationIdentifier: "$(ADMOB_APPLICATION_ID)"
+        NSUserTrackingUsageDescription: "$(TRACKING_USAGE_DESCRIPTION)"
+        ShelfSortEnvironment: "$(APP_ENVIRONMENT)"
+        ShelfSortAPIBaseURL: "$(API_BASE_URL)"
+        ShelfSortSupabasePublishableKey: "$(SUPABASE_PUBLISHABLE_KEY)"
+        ShelfSortRequestTimeoutSeconds: "$(REQUEST_TIMEOUT_SECONDS)"
+        ShelfSortMinimumLogLevel: "$(MINIMUM_LOG_LEVEL)"
+        ShelfSortFirebaseEnabled: "$(FIREBASE_ENABLED)"
+        ShelfSortAdvertisingEnabled: "$(ADVERTISING_ENABLED)"
+        ShelfSortTrackingEnabled: "$(TRACKING_ENABLED)"
+        ShelfSortAdMobBannerUnitID: "$(ADMOB_BANNER_UNIT_ID)"
+        ShelfSortAdMobInterstitialUnitID: "$(ADMOB_INTERSTITIAL_UNIT_ID)"
+        ShelfSortAdMobRewardedUnitID: "$(ADMOB_REWARDED_UNIT_ID)"
+        ShelfSortStoreProductIDs: "$(STORE_PRODUCT_IDS)"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~iphone:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     sources:
       - path: iOS-Source-05-Base
         excludes:
@@ -192,26 +224,6 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         DEVELOPMENT_ASSET_PATHS: ""
         ENABLE_PREVIEWS: true
-        GENERATE_INFOPLIST_FILE: true
-        INFOPLIST_KEY_ShelfSortEnvironment: "$(APP_ENVIRONMENT)"
-        INFOPLIST_KEY_ShelfSortAPIBaseURL: "$(API_BASE_URL)"
-        INFOPLIST_KEY_ShelfSortRequestTimeoutSeconds: "$(REQUEST_TIMEOUT_SECONDS)"
-        INFOPLIST_KEY_ShelfSortMinimumLogLevel: "$(MINIMUM_LOG_LEVEL)"
-        INFOPLIST_KEY_ShelfSortFirebaseEnabled: "$(FIREBASE_ENABLED)"
-        INFOPLIST_KEY_ShelfSortAdvertisingEnabled: "$(ADVERTISING_ENABLED)"
-        INFOPLIST_KEY_ShelfSortTrackingEnabled: "$(TRACKING_ENABLED)"
-        INFOPLIST_KEY_ShelfSortAdMobBannerUnitID: "$(ADMOB_BANNER_UNIT_ID)"
-        INFOPLIST_KEY_ShelfSortAdMobInterstitialUnitID: "$(ADMOB_INTERSTITIAL_UNIT_ID)"
-        INFOPLIST_KEY_ShelfSortAdMobRewardedUnitID: "$(ADMOB_REWARDED_UNIT_ID)"
-        INFOPLIST_KEY_ShelfSortStoreProductIDs: "$(STORE_PRODUCT_IDS)"
-        INFOPLIST_KEY_CFBundleDisplayName: "$(APP_DISPLAY_NAME)"
-        INFOPLIST_KEY_GADApplicationIdentifier: "$(ADMOB_APPLICATION_ID)"
-        INFOPLIST_KEY_NSUserTrackingUsageDescription: "$(TRACKING_USAGE_DESCRIPTION)"
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
-        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: true
-        INFOPLIST_KEY_UILaunchScreen_Generation: true
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         MARKETING_VERSION: 1.0.0
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_IDENTIFIER)"
         PRODUCT_NAME: ShelfSort

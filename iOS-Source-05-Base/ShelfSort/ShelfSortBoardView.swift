@@ -3,24 +3,122 @@ import BaseUI
 import SwiftUI
 
 private struct ShelfSortSlotFramesKey: PreferenceKey {
-    static var defaultValue: [ShelfSortSlotPosition: CGRect] = [:]
+    static var defaultValue: [ShelfSortSlotPosition: [CGRect]] = [:]
 
     static func reduce(
-        value: inout [ShelfSortSlotPosition: CGRect],
-        nextValue: () -> [ShelfSortSlotPosition: CGRect]
+        value: inout [ShelfSortSlotPosition: [CGRect]],
+        nextValue: () -> [ShelfSortSlotPosition: [CGRect]]
     ) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+        for (position, frames) in nextValue() {
+            value[position, default: []].append(contentsOf: frames)
+        }
+    }
+}
+
+private struct ShelfSortLockedSlotOverlay: View {
+    let progress: Int
+    let requiredMatches: Int
+
+    var body: some View {
+        GeometryReader { proxy in
+            let lineWidth = max(proxy.size.width * 0.07, 3)
+            ZStack {
+                RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
+                    .fill(Color.black.opacity(0.34))
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.85), Color.gray, Color.white.opacity(0.65)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: proxy.size.width * 1.32, height: lineWidth)
+                    .rotationEffect(.degrees(34))
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 2)
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.85), Color.gray, Color.white.opacity(0.65)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: proxy.size.width * 1.32, height: lineWidth)
+                    .rotationEffect(.degrees(-34))
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 2)
+
+                VStack(spacing: 1) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: max(proxy.size.width * 0.23, 12), weight: .black))
+                    Text("\(progress)/\(requiredMatches)")
+                        .font(.system(size: max(proxy.size.width * 0.13, 9), weight: .black, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(Color(red: 0.20, green: 0.11, blue: 0.05))
+                .padding(proxy.size.width * 0.12)
+                .background(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.94, green: 0.56, blue: 0.27),
+                            Color(red: 0.72, green: 0.31, blue: 0.11),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    in: RoundedRectangle(cornerRadius: proxy.size.width * 0.18, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: proxy.size.width * 0.18, style: .continuous)
+                        .stroke(Color.gray.opacity(0.95), lineWidth: 3)
+                }
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 3)
+            }
+            .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Locked shelf")
+        .accessibilityValue("\(progress) of \(requiredMatches) matches completed")
     }
 }
 
 struct ShelfSortBoardView: View {
     let board: ShelfSortBoard
+    let shelfLayouts: [ShelfSortShelfLayout]
+    let isCenterElevatorEnabled: Bool
+    let completedMatchCount: Int
     let isInputLocked: Bool
     let removedPositions: Set<ShelfSortSlotPosition>
     let reduceMotion: Bool
     let onMove: (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Void
 
-    @State private var slotFrames: [ShelfSortSlotPosition: CGRect] = [:]
+    init(
+        board: ShelfSortBoard,
+        shelfLayouts: [ShelfSortShelfLayout]? = nil,
+        isCenterElevatorEnabled: Bool = false,
+        completedMatchCount: Int = 0,
+        isInputLocked: Bool,
+        removedPositions: Set<ShelfSortSlotPosition>,
+        reduceMotion: Bool,
+        onMove: @escaping (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Void
+    ) {
+        self.board = board
+        self.shelfLayouts = shelfLayouts ?? ShelfSortShelfLayout.grid(
+            rows: board.rows.count,
+            columns: board.rows.map(\.count).max() ?? 0
+        )
+        self.isCenterElevatorEnabled = isCenterElevatorEnabled
+        self.completedMatchCount = completedMatchCount
+        self.isInputLocked = isInputLocked
+        self.removedPositions = removedPositions
+        self.reduceMotion = reduceMotion
+        self.onMove = onMove
+    }
+
+    @State private var slotFrames: [ShelfSortSlotPosition: [CGRect]] = [:]
     @State private var draggedSource: ShelfSortSlotPosition?
     @State private var dragLocation: CGPoint?
     @State private var selectedSource: ShelfSortSlotPosition?
@@ -29,38 +127,20 @@ struct ShelfSortBoardView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let maximumColumns = max(board.rows.map(\.count).max() ?? 1, 1)
-            let cabinetColumns = max(
-                (maximumColumns + ShelfSortRules.slotsPerShelf - 1) / ShelfSortRules.slotsPerShelf,
-                1
-            )
-            let cabinetRows = max(
-                (board.rows.count + ShelfSortRules.slotsPerShelf - 1) / ShelfSortRules.slotsPerShelf,
-                1
-            )
-            let cabinetSpacing = BaseSpacing.small
-            let cabinetWidth = max(
-                (proxy.size.width - CGFloat(cabinetColumns - 1) * cabinetSpacing) / CGFloat(cabinetColumns),
-                0
-            )
-            let itemSize = min(max(cabinetWidth * 0.23, 30), 88)
+            let itemSize = min(max(proxy.size.width * 0.095, 20), 48)
 
             ZStack(alignment: .topLeading) {
-                VStack(spacing: BaseSpacing.medium) {
-                    ForEach(0..<cabinetRows, id: \.self) { cabinetRow in
-                        HStack(spacing: cabinetSpacing) {
-                            ForEach(0..<cabinetColumns, id: \.self) { cabinetColumn in
-                                cabinetView(
-                                    rowStart: cabinetRow * ShelfSortRules.slotsPerShelf,
-                                    columnStart: cabinetColumn * ShelfSortRules.slotsPerShelf,
-                                    size: cabinetWidth,
-                                    itemSize: itemSize
-                                )
-                            }
-                        }
+                ShelfSortCabinetView(
+                    board: board,
+                    layouts: shelfLayouts,
+                    itemSize: itemSize,
+                    isCenterElevatorEnabled: isCenterElevatorEnabled,
+                    reduceMotion: reduceMotion,
+                    slotContent: { slot, position, itemSize in
+                        slotView(slot, at: position, size: itemSize)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .top)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let source = draggedSource,
                    let item = board.slot(at: source)?.front,
@@ -75,46 +155,6 @@ struct ShelfSortBoardView: View {
             .coordinateSpace(name: coordinateSpaceName)
             .onPreferenceChange(ShelfSortSlotFramesKey.self) { slotFrames = $0 }
         }
-    }
-
-    private func cabinetView(
-        rowStart: Int,
-        columnStart: Int,
-        size: CGFloat,
-        itemSize: CGFloat
-    ) -> some View {
-        ZStack {
-            Image("ShelfSortShelf")
-                .resizable()
-                .scaledToFit()
-                .allowsHitTesting(false)
-
-            VStack(spacing: 0) {
-                ForEach(0..<ShelfSortRules.slotsPerShelf, id: \.self) { rowOffset in
-                    HStack(spacing: 0) {
-                        ForEach(0..<ShelfSortRules.slotsPerShelf, id: \.self) { columnOffset in
-                            let position = ShelfSortSlotPosition(
-                                row: rowStart + rowOffset,
-                                column: columnStart + columnOffset
-                            )
-                            Group {
-                                if let slot = board.slot(at: position) {
-                                    slotView(slot, at: position, size: itemSize)
-                                } else {
-                                    Color.clear
-                                }
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
-                    .frame(maxHeight: .infinity)
-                }
-            }
-            .padding(.top, size * 0.145)
-            .padding(.horizontal, size * 0.095)
-            .padding(.bottom, size * 0.105)
-        }
-        .frame(width: size, height: size)
     }
 
     @ViewBuilder
@@ -139,29 +179,37 @@ struct ShelfSortBoardView: View {
                 )
 
             ForEach(
-                Array(slot.layers.prefix(ShelfSortRules.maximumItemsPerShelf).enumerated().reversed()),
+                Array(slot.layers.prefix(ShelfSortRules.maximumItemsPerSlot).enumerated().reversed()),
                 id: \.offset
             ) { depth, item in
                 ShelfSortItemView(
                     item: item,
                     size: size * (1 - CGFloat(depth) * 0.08),
-                    opacity: depth == 0 ? 1 : 0.36,
+                    opacity: depth == 0 ? 1 : 0.42,
                     scale: depth == 0 ? 1 : 0.92
                 )
                 .offset(y: CGFloat(depth) * -5)
-                .blur(radius: depth == 0 ? 0 : 0.35)
+                .blur(radius: depth == 0 ? 0 : 0.3)
                 .opacity(depth == 0 && (isDragged || isRemoved) ? 0 : 1)
                 .scaleEffect(depth == 0 && isRemoved ? 1.3 : 1)
             }
+
+            if case let .locked(requiredMatches) = slot.state {
+                ShelfSortLockedSlotOverlay(
+                    progress: min(completedMatchCount, requiredMatches),
+                    requiredMatches: requiredMatches
+                )
+                .transition(.scale.combined(with: .opacity))
+            }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: slot.layers.count)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: slot.layers)
         .frame(width: size, height: size * 1.08)
         .contentShape(Rectangle())
         .background(
             GeometryReader { geometry in
                 Color.clear.preference(
                     key: ShelfSortSlotFramesKey.self,
-                    value: [position: geometry.frame(in: .named(coordinateSpaceName))]
+                    value: [position: [geometry.frame(in: .named(coordinateSpaceName))]]
                 )
             }
         )
@@ -217,14 +265,17 @@ struct ShelfSortBoardView: View {
         at location: CGPoint,
         source: ShelfSortSlotPosition
     ) -> ShelfSortSlotPosition? {
-        let candidates = slotFrames.compactMap { position, frame -> (ShelfSortSlotPosition, CGFloat)? in
+        let candidates = slotFrames.compactMap { position, frames -> (ShelfSortSlotPosition, CGFloat)? in
             guard position != source,
                   board.slot(at: position)?.isEmpty == true,
-                  let slot = board.slot(at: position), isMovable(slot)
+                  let slot = board.slot(at: position), isMovable(slot),
+                  let distance = frames.compactMap({ frame -> CGFloat? in
+                      let distance = hypot(frame.midX - location.x, frame.midY - location.y)
+                      let tolerance = max(frame.width, frame.height) * 0.72
+                      return frame.contains(location) || distance <= tolerance ? distance : nil
+                  }).min()
             else { return nil }
-            let distance = hypot(frame.midX - location.x, frame.midY - location.y)
-            let tolerance = max(frame.width, frame.height) * 0.72
-            return frame.contains(location) || distance <= tolerance ? (position, distance) : nil
+            return (position, distance)
         }
         return candidates.min(by: { $0.1 < $1.1 })?.0
     }
