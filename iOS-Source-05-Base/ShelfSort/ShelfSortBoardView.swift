@@ -3,7 +3,7 @@ import BaseUI
 import SwiftUI
 
 private struct ShelfSortSlotFramesKey: PreferenceKey {
-    static var defaultValue: [ShelfSortSlotPosition: [CGRect]] = [:]
+    static let defaultValue: [ShelfSortSlotPosition: [CGRect]] = [:]
 
     static func reduce(
         value: inout [ShelfSortSlotPosition: [CGRect]],
@@ -119,6 +119,7 @@ struct ShelfSortBoardView: View {
     }
 
     @State private var slotFrames: [ShelfSortSlotPosition: [CGRect]] = [:]
+    @State private var isCollectingSlotFrames = false
     @State private var draggedSource: ShelfSortSlotPosition?
     @State private var dragLocation: CGPoint?
     @State private var selectedSource: ShelfSortSlotPosition?
@@ -153,7 +154,10 @@ struct ShelfSortBoardView: View {
                 }
             }
             .coordinateSpace(name: coordinateSpaceName)
-            .onPreferenceChange(ShelfSortSlotFramesKey.self) { slotFrames = $0 }
+            .onPreferenceChange(ShelfSortSlotFramesKey.self) { frames in
+                guard isCollectingSlotFrames else { return }
+                slotFrames = frames
+            }
         }
     }
 
@@ -209,7 +213,9 @@ struct ShelfSortBoardView: View {
             GeometryReader { geometry in
                 Color.clear.preference(
                     key: ShelfSortSlotFramesKey.self,
-                    value: [position: [geometry.frame(in: .named(coordinateSpaceName))]]
+                    value: isCollectingSlotFrames
+                        ? [position: [geometry.frame(in: .named(coordinateSpaceName))]]
+                        : [:]
                 )
             }
         )
@@ -230,6 +236,9 @@ struct ShelfSortBoardView: View {
         DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpaceName))
             .onChanged { value in
                 guard !isInputLocked, slot.front != nil, isMovable(slot) else { return }
+                if draggedSource == nil {
+                    isCollectingSlotFrames = true
+                }
                 draggedSource = position
                 dragLocation = value.location
             }
@@ -242,6 +251,8 @@ struct ShelfSortBoardView: View {
                     draggedSource = nil
                     dragLocation = nil
                 }
+                isCollectingSlotFrames = false
+                slotFrames = [:]
             }
     }
 

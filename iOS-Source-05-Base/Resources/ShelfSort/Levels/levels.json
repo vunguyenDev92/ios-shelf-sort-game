@@ -233,8 +233,8 @@
       "rows": 5,
       "columns": 9,
       "itemTypes": ["apple", "milk", "bread", "cheese", "fish", "carrot", "egg"],
-      "setsPerType": 2,
-      "emptySlots": 24,
+      "setsPerType": 3,
+      "emptySlots": 18,
       "maxDepth": 3,
       "timeLimit": 360,
       "starThresholds": {

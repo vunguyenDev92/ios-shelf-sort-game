@@ -39,16 +39,19 @@ final class ShelfSortLayoutTests: XCTestCase {
     }
 
     func testShelfLayoutRoundTripsAsJSON() throws {
-        let layout = ShelfSortShelfLayout(
-            id: ShelfSortShelfID("top-left"),
-            rowRange: 0..<2,
-            columnRange: 3..<6
-        )
+        for style in ShelfSortShelfStyle.allCases {
+            let layout = ShelfSortShelfLayout(
+                id: ShelfSortShelfID("top-left-\(style.rawValue)"),
+                rowRange: 0..<2,
+                columnRange: 3..<6,
+                style: style
+            )
 
-        let data = try JSONEncoder().encode(layout)
-        let decoded = try JSONDecoder().decode(ShelfSortShelfLayout.self, from: data)
+            let data = try JSONEncoder().encode(layout)
+            let decoded = try JSONDecoder().decode(ShelfSortShelfLayout.self, from: data)
 
-        XCTAssertEqual(decoded, layout)
+            XCTAssertEqual(decoded, layout)
+        }
     }
 
     private func positions(for layout: ShelfSortShelfLayout) -> [ShelfSortSlotPosition] {

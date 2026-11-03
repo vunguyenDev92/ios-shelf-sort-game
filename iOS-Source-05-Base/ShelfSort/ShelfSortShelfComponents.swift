@@ -18,7 +18,7 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
     let reduceMotion: Bool
     let slotContent: (ShelfSortSlot, ShelfSortSlotPosition, CGFloat) -> SlotContent
 
-    @State private var elevatorStartDate = Date()
+    @State private var isElevatorMoving = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -48,13 +48,10 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
                     )
 
                     if isCenterElevatorEnabled, !reduceMotion {
-                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                            elevatorColumn(
-                                at: timeline.date,
-                                spacing: verticalSpacing,
-                                horizontalSpacing: horizontalSpacing
-                            )
-                        }
+                        animatedElevatorColumn(
+                            spacing: verticalSpacing,
+                            horizontalSpacing: horizontalSpacing
+                        )
                     } else {
                         stationaryColumn(
                             groupStart: ShelfSortRules.slotsPerShelf,
@@ -97,8 +94,7 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    private func elevatorColumn(
-        at date: Date,
+    private func animatedElevatorColumn(
         spacing: CGFloat,
         horizontalSpacing: CGFloat
     ) -> some View {
@@ -110,33 +106,53 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
             )
             let shelfStride = shelfHeight + spacing
             let cycleHeight = shelfStride * CGFloat(shelfCount)
-            let elapsed = max(date.timeIntervalSince(elevatorStartDate), 0)
-            let distance = CGFloat(elapsed / 2.8) * shelfStride
 
             ZStack(alignment: .top) {
-                ForEach(board.rows.indices, id: \.self) { row in
-                    let y = (CGFloat(row) * shelfStride + distance)
-                        .truncatingRemainder(dividingBy: cycleHeight)
+                elevatorSequence(
+                    shelfHeight: shelfHeight,
+                    spacing: spacing,
+                    horizontalSpacing: horizontalSpacing
+                )
+                .offset(y: isElevatorMoving ? cycleHeight : 0)
 
-                    shelfGroup(
-                        row: row,
-                        groupStart: ShelfSortRules.slotsPerShelf,
-                        horizontalSpacing: horizontalSpacing
-                    )
-                    .frame(height: shelfHeight)
-                    .offset(y: y)
-
-                    shelfGroup(
-                        row: row,
-                        groupStart: ShelfSortRules.slotsPerShelf,
-                        horizontalSpacing: horizontalSpacing
-                    )
-                        .frame(height: shelfHeight)
-                        .offset(y: y - cycleHeight)
-                }
+                elevatorSequence(
+                    shelfHeight: shelfHeight,
+                    spacing: spacing,
+                    horizontalSpacing: horizontalSpacing
+                )
+                .offset(y: isElevatorMoving ? 0 : -cycleHeight)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .drawingGroup(opaque: false, colorMode: .nonLinear)
+            .animation(
+                .linear(duration: Double(shelfCount) * 2.8)
+                    .repeatForever(autoreverses: false),
+                value: isElevatorMoving
+            )
+            .onAppear {
+                guard !isElevatorMoving else { return }
+                DispatchQueue.main.async {
+                    isElevatorMoving = true
+                }
+            }
             .clipped()
+        }
+    }
+
+    private func elevatorSequence(
+        shelfHeight: CGFloat,
+        spacing: CGFloat,
+        horizontalSpacing: CGFloat
+    ) -> some View {
+        VStack(spacing: spacing) {
+            ForEach(board.rows.indices, id: \.self) { row in
+                shelfGroup(
+                    row: row,
+                    groupStart: ShelfSortRules.slotsPerShelf,
+                    horizontalSpacing: horizontalSpacing
+                )
+                .frame(height: shelfHeight)
+            }
         }
     }
 
@@ -204,9 +220,9 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
 
     private func rowWeight(_ style: ShelfSortShelfStyle) -> CGFloat {
         switch style {
-        case .compartment: return 1
-        case .displayLedge: return 0.7
-        case .cubbies: return 1.08
+        case .compartment, .arched: return 1
+        case .displayLedge, .floating: return 0.7
+        case .cubbies, .marketCrate: return 1.08
         }
     }
 
@@ -289,72 +305,121 @@ private struct ShelfSortShelfGroupFrame: View {
         GeometryReader { proxy in
             let depth = min(max(proxy.size.width * 0.055, 7), 13)
             let lipHeight = min(max(proxy.size.height * 0.14, 10), 18)
-            let cornerRadius: CGFloat = style == .cubbies ? 8 : 10
+            let cornerRadius: CGFloat = style == .cubbies || style == .marketCrate ? 8 : 10
 
             ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                ShelfSortWoodPalette.cavityTop.opacity(0.92),
-                                ShelfSortWoodPalette.cavityBottom,
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay {
-                        RadialGradient(
-                            colors: [.clear, ShelfSortWoodPalette.dark.opacity(0.4)],
-                            center: .center,
-                            startRadius: proxy.size.width * 0.12,
-                            endRadius: proxy.size.width * 0.72
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    }
+                cavity(cornerRadius: cornerRadius)
 
-                ShelfSortShelfCeilingShape(depth: depth)
-                    .fill(
-                        LinearGradient(
-                            colors: [ShelfSortWoodPalette.medium, ShelfSortWoodPalette.dark],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(height: depth)
-                    .frame(maxHeight: .infinity, alignment: .top)
-
-                HStack(spacing: 0) {
-                    ShelfSortShelfSideWallShape(depth: depth, leading: true)
+                if style != .floating {
+                    ShelfSortShelfCeilingShape(depth: depth)
                         .fill(
                             LinearGradient(
                                 colors: [ShelfSortWoodPalette.medium, ShelfSortWoodPalette.dark],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
                         )
-                        .frame(width: depth)
-                    Spacer(minLength: 0)
-                    ShelfSortShelfSideWallShape(depth: depth, leading: false)
-                        .fill(
-                            LinearGradient(
-                                colors: [ShelfSortWoodPalette.dark, ShelfSortWoodPalette.medium],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: depth)
+                        .frame(height: style == .arched ? depth * 1.45 : depth)
+                        .frame(maxHeight: .infinity, alignment: .top)
                 }
 
-                frontLip(height: lipHeight)
-                    .frame(height: lipHeight)
+                if style != .floating {
+                    HStack(spacing: 0) {
+                        ShelfSortShelfSideWallShape(depth: depth, leading: true)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ShelfSortWoodPalette.medium, ShelfSortWoodPalette.dark],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: depth)
+                        Spacer(minLength: 0)
+                        ShelfSortShelfSideWallShape(depth: depth, leading: false)
+                            .fill(
+                                LinearGradient(
+                                    colors: [ShelfSortWoodPalette.dark, ShelfSortWoodPalette.medium],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: depth)
+                    }
+                }
+
+                if style == .arched {
+                    archTrim(lineWidth: max(depth * 0.55, 4))
+                        .padding(.horizontal, depth * 0.4)
+                        .padding(.top, depth * 0.35)
+                }
+
+                if style == .marketCrate {
+                    crateSlats
+                        .padding(.horizontal, depth * 0.7)
+                        .padding(.vertical, depth * 0.65)
+                }
+
+                frontLip(height: style == .floating ? lipHeight * 0.72 : lipHeight)
+                    .frame(height: style == .floating ? lipHeight * 0.72 : lipHeight)
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(ShelfSortWoodPalette.dark.opacity(0.88), lineWidth: 2)
+                    .stroke(
+                        ShelfSortWoodPalette.dark.opacity(style == .floating ? 0.35 : 0.88),
+                        lineWidth: style == .floating ? 1 : 2
+                    )
             }
-            .shadow(color: .black.opacity(0.38), radius: 5, y: 4)
+            .shadow(color: .black.opacity(0.38), radius: style == .floating ? 3 : 5, y: 4)
+        }
+    }
+
+    private func cavity(cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(
+                LinearGradient(
+                    colors: [
+                        ShelfSortWoodPalette.cavityTop.opacity(style == .floating ? 0.58 : 0.92),
+                        ShelfSortWoodPalette.cavityBottom.opacity(style == .floating ? 0.72 : 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+    }
+
+    private func archTrim(lineWidth: CGFloat) -> some View {
+        Capsule(style: .continuous)
+            .trim(from: 0, to: 0.5)
+            .stroke(
+                LinearGradient(
+                    colors: [ShelfSortWoodPalette.highlight, ShelfSortWoodPalette.medium],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+            )
+            .rotationEffect(.degrees(180))
+    }
+
+    private var crateSlats: some View {
+        VStack(spacing: 5) {
+            Spacer(minLength: 0)
+            ForEach(0..<2, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [ShelfSortWoodPalette.light, ShelfSortWoodPalette.medium],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(height: 7)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .stroke(ShelfSortWoodPalette.dark.opacity(0.7), lineWidth: 1)
+                    }
+            }
         }
     }
 

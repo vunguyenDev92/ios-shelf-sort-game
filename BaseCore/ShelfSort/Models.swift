@@ -88,6 +88,9 @@ public enum ShelfSortShelfStyle: String, Codable, CaseIterable, Sendable {
     case compartment
     case displayLedge
     case cubbies
+    case arched
+    case floating
+    case marketCrate
 }
 
 public struct ShelfSortShelfID: RawRepresentable, Hashable, Codable, Sendable {
