@@ -5,6 +5,8 @@ import SwiftUI
 private enum ShelfSortOverlay: Equatable {
     case pause
     case settings
+    case gameOver
+    case victory
 }
 
 private enum ShelfSortScreen {
@@ -310,10 +312,13 @@ struct ShelfSortGameView: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: overlay)
+        .onChange(of: viewModel.isTimeExpired) { isTimeExpired in
+            guard isTimeExpired, screen == .game, !viewModel.didCompleteLevel else { return }
+            overlay = .gameOver
+        }
         .onChange(of: viewModel.didCompleteLevel) { didComplete in
-            guard didComplete else { return }
-            viewModel.pause()
-            screen = .home
+            guard didComplete, screen == .game else { return }
+            overlay = .victory
         }
         .accessibilityIdentifier("shelfSort.game")
     }
@@ -678,8 +683,11 @@ struct ShelfSortGameView: View {
 
     @ViewBuilder
     private func overlayView(_ overlay: ShelfSortOverlay) -> some View {
-        ZStack {
-            Color.black.opacity(0.64)
+        if overlay == .gameOver || overlay == .victory {
+            resultOverlay(isVictory: overlay == .victory)
+        } else {
+            ZStack {
+                Color.black.opacity(0.64)
                 .ignoresSafeArea()
                 .onTapGesture { dismissOverlay() }
             VStack(spacing: 14) {
@@ -741,7 +749,148 @@ struct ShelfSortGameView: View {
                     }
             )
             .shadow(color: .black.opacity(0.55), radius: 24, y: 12)
+            }
         }
+    }
+
+    private func resultOverlay(isVictory: Bool) -> some View {
+        ZStack {
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Text(isVictory ? "VICTORY" : "GAME OVER")
+                    .font(.system(size: 34, weight: .black, design: .rounded).italic())
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 0, y: 3)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .background(
+                        LinearGradient(
+                            colors: isVictory
+                                ? [ShelfSortHomePalette.green, ShelfSortHomePalette.greenDark]
+                                : [ShelfSortTheme.coral, ShelfSortHomePalette.red],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        in: RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 30, style: .continuous)
+                            .stroke(ShelfSortHomePalette.woodDark, lineWidth: 4)
+                    }
+                    .offset(y: -38)
+                    .padding(.bottom, -28)
+
+                resultStars(isVictory: isVictory)
+
+                VStack(spacing: 4) {
+                    Text(isVictory ? "LEVEL COMPLETE" : "TIME'S UP")
+                        .font(.system(size: 14, weight: .black, design: .rounded))
+                        .tracking(1.5)
+                        .foregroundStyle(ShelfSortHomePalette.wood)
+                    Text("LEVEL \((viewModel.completedLevelIndex ?? viewModel.selectedLevelIndex) + 1)")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(ShelfSortHomePalette.woodDark)
+                }
+
+                HStack(spacing: 14) {
+                    resultButton(title: "HOME", tint: ShelfSortHomePalette.blueButton) {
+                        overlay = nil
+                        screen = .home
+                    }
+                    resultButton(
+                        title: isVictory && canAdvanceAfterVictory ? "NEXT" : "RETRY",
+                        tint: isVictory && canAdvanceAfterVictory
+                            ? ShelfSortHomePalette.green
+                            : Color(red: 0.96, green: 0.19, blue: 0.55)
+                    ) {
+                        if isVictory && canAdvanceAfterVictory {
+                            Task {
+                                await viewModel.startSelectedLevel()
+                                guard viewModel.errorMessage == nil else { return }
+                                overlay = nil
+                            }
+                        } else {
+                            viewModel.restart()
+                            overlay = nil
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 32)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 380)
+            .background(
+                RoundedRectangle(cornerRadius: 36, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 1.00, green: 0.91, blue: 0.66), Color(red: 1.00, green: 0.72, blue: 0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 36, style: .continuous)
+                            .stroke(ShelfSortHomePalette.wood, lineWidth: 12)
+                    }
+            )
+            .padding(.horizontal, 22)
+            .shadow(color: .black.opacity(0.6), radius: 28, y: 14)
+        }
+        .accessibilityIdentifier(isVictory ? "shelfSort.victory" : "shelfSort.gameOver")
+    }
+
+    private func resultStars(isVictory: Bool) -> some View {
+        HStack(spacing: 14) {
+            ForEach(0..<3, id: \.self) { index in
+                Image(systemName: "star.fill")
+                    .font(.system(size: index == 1 ? 54 : 42, weight: .black))
+                    .foregroundStyle(
+                        isVictory
+                            ? LinearGradient(
+                                colors: [Color.white, ShelfSortHomePalette.goldLight, ShelfSortHomePalette.gold],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            : LinearGradient(
+                                colors: [ShelfSortHomePalette.wood, ShelfSortHomePalette.woodDark],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                    )
+                    .shadow(color: ShelfSortHomePalette.woodDark.opacity(0.55), radius: 0, y: 3)
+            }
+        }
+        .accessibilityLabel(isVictory ? "Three stars" : "No stars")
+    }
+
+    private var canAdvanceAfterVictory: Bool {
+        viewModel.completedLevelIndex.map { $0 + 1 < viewModel.levelCount } ?? false
+    }
+
+    private func resultButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 20, weight: .black, design: .rounded).italic())
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 58)
+                .background(
+                    LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 25, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .stroke(Color.white.opacity(0.75), lineWidth: 3)
+                }
+                .shadow(color: ShelfSortHomePalette.woodDark.opacity(0.8), radius: 0, y: 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("shelfSort.result.\(title.lowercased())")
     }
 
     private func dismissOverlay() {

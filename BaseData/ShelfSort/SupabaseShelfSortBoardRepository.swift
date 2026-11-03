@@ -55,7 +55,7 @@ public actor SupabaseShelfSortBoardRepository: ShelfSortBoardProviding {
     }
 
     private func cacheKey(for level: Int) -> CacheKey<ShelfSortGeneratedLevel> {
-        CacheKey("shelf-sort.board.v6.level-\(level)")
+        CacheKey("shelf-sort.board.v7.level-\(level)")
     }
 
     private static func fetch(
@@ -126,24 +126,41 @@ public actor SupabaseShelfSortBoardRepository: ShelfSortBoardProviding {
         case 12:
             itemTypes = ShelfSortItemType.allCases
             rows = 5
-            setsPerType = 2
+            setsPerType = 3
             timeLimit = 360
         default:
             throw ShelfSortBoardLoadingError.unavailable(level)
         }
 
         let columns = ShelfSortRules.slotsPerRow
-        let itemPool = itemTypes.flatMap { item in
-            Array(repeating: item, count: setsPerType * 3)
+        let itemsPerType = setsPerType * 3
+        let itemPool = (0..<itemsPerType).flatMap { copyIndex in
+            let offset = (copyIndex + level) % itemTypes.count
+            return (0..<itemTypes.count).map { itemTypes[($0 + offset) % itemTypes.count] }
         }
         var slots = Array(
             repeating: ShelfSortSlot(layers: []),
             count: rows * columns
         )
-        let filledSlots = min(max(itemPool.count / 2, itemTypes.count), slots.count - 3)
+        let workspaceStart = (level % rows) * columns
+        let workspacePositions = Set(workspaceStart..<(workspaceStart + 3))
+        let availablePositions = slots.indices.filter { !workspacePositions.contains($0) }
+        let requestedFilledSlots: Int
+        switch level {
+        case 9: requestedFilledSlots = 18
+        case 10: requestedFilledSlots = 18
+        case 11: requestedFilledSlots = 21
+        case 12: requestedFilledSlots = 27
+        default: requestedFilledSlots = itemPool.count
+        }
+        let filledPositions = Array(availablePositions.prefix(min(requestedFilledSlots, itemPool.count)))
+        guard !filledPositions.isEmpty else {
+            throw ShelfSortBoardLoadingError.unavailable(level)
+        }
+
         for (index, item) in itemPool.enumerated() {
-            let slotIndex = (index * 7 + level) % filledSlots
-            slots[slotIndex].layers.append(item)
+            let position = filledPositions[index % filledPositions.count]
+            slots[position].layers.append(item)
         }
         let boardRows = (0..<rows).map { row in
             Array(slots[(row * columns)..<((row + 1) * columns)])
@@ -152,7 +169,7 @@ public actor SupabaseShelfSortBoardRepository: ShelfSortBoardProviding {
             board: ShelfSortBoard(rows: boardRows),
             solutionLength: itemPool.count,
             generationSeed: UInt64(level * 101),
-            generatorVersion: 1,
+            generatorVersion: 2,
             timeLimit: timeLimit,
             difficulty: level == 9 ? .hard : .superHard
         )

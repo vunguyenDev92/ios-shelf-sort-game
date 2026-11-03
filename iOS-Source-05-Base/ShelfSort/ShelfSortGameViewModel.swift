@@ -17,6 +17,7 @@ final class ShelfSortGameViewModel: ObservableObject {
     @Published private(set) var highestUnlockedLevel = 0
     @Published private(set) var lastUnlockedLevel: Int?
     @Published private(set) var didCompleteLevel = false
+    @Published private(set) var completedLevelIndex: Int?
     @Published private(set) var isResolving = false
     @Published private(set) var activeComboIndex: Int?
     @Published private(set) var removedPositions: Set<ShelfSortSlotPosition> = []
@@ -152,7 +153,13 @@ final class ShelfSortGameViewModel: ObservableObject {
             hiddenColumns.forEach { result.rows[row][$0].layers.removeAll() }
 
             var remainingItems = hiddenItems
-            for position in visibleDestinations(in: result, cubbyRow: row) where !remainingItems.isEmpty {
+            let destinations = visibleDestinations(in: result, cubbyRow: row)
+            let orderedDestinations = destinations.filter {
+                result.rows[$0.row][$0.column].isEmpty
+            } + destinations.filter {
+                !result.rows[$0.row][$0.column].isEmpty
+            }
+            for position in orderedDestinations where !remainingItems.isEmpty {
                 let capacity = ShelfSortRules.maximumItemsPerSlot
                     - result.rows[position.row][position.column].layers.count
                 guard capacity > 0 else { continue }
@@ -163,22 +170,45 @@ final class ShelfSortGameViewModel: ObservableObject {
                 remainingItems.removeFirst(movedCount)
             }
 
-            if !remainingItems.isEmpty, let fallback = hiddenColumns.first {
-                result.rows[row][fallback].layers = remainingItems
-            }
+            assert(remainingItems.isEmpty, "Visible slots must have enough capacity for cubby items.")
         }
 
         if levelIndex >= 8 {
-            let lockPositions = [
-                ShelfSortSlotPosition(row: 0, column: 0),
-                ShelfSortSlotPosition(row: 0, column: 1),
-                ShelfSortSlotPosition(row: 0, column: 2),
-            ]
-            for position in lockPositions where result.slot(at: position) != nil {
+            let lockPositions = populatedLockPositions(in: result, count: 3)
+            for position in lockPositions {
                 result.rows[position.row][position.column].state = .locked(unlockRowIndex: 2)
             }
         }
         return result
+    }
+
+    private func populatedLockPositions(
+        in board: ShelfSortBoard,
+        count: Int
+    ) -> [ShelfSortSlotPosition] {
+        let candidates = board.rows.indices.flatMap { row in
+            board.rows[row].indices.compactMap { column -> ShelfSortSlotPosition? in
+                let position = ShelfSortSlotPosition(row: row, column: column)
+                guard isVisible(position, in: board), !board.rows[row][column].isEmpty else { return nil }
+                return position
+            }
+        }
+        var selected: [ShelfSortSlotPosition] = []
+
+        for position in candidates where selected.count < count {
+            guard let item = board.slot(at: position)?.front else { continue }
+            let sameItemCount = selected.reduce(into: 0) { result, selectedPosition in
+                if board.slot(at: selectedPosition)?.front == item { result += 1 }
+            }
+            guard sameItemCount < 2 else { continue }
+            selected.append(position)
+        }
+        return selected
+    }
+
+    private func isVisible(_ position: ShelfSortSlotPosition, in board: ShelfSortBoard) -> Bool {
+        guard board.slot(at: position) != nil else { return false }
+        return position.row < 3 || (position.column != 2 && position.column != 8)
     }
 
     private func visibleDestinations(
@@ -199,24 +229,37 @@ final class ShelfSortGameViewModel: ObservableObject {
     }
 
     private func configuredShelfLayouts(
-        for level: ShelfSortGeneratedLevel,
         board: ShelfSortBoard,
         at index: Int
     ) -> [ShelfSortShelfLayout] {
-        guard difficulty(forLevelAt: index) == .superHard else {
-            return level.shelfLayouts
-        }
-
         let columns = board.rows.map(\.count).max() ?? 0
-        return ShelfSortShelfLayout.grid(rows: board.rows.count, columns: columns).map { layout in
-            let usesCubbies = layout.rowRange.lowerBound >= 3
-                && (layout.columnRange.lowerBound == 0
-                    || layout.columnRange.lowerBound == ShelfSortRules.slotsPerShelf * 2)
+        let layouts = ShelfSortShelfLayout.grid(rows: board.rows.count, columns: columns)
+        let patterns: [[ShelfSortShelfStyle]] = [
+            [.compartment, .compartment, .displayLedge],
+            [.arched, .compartment, .arched],
+            [.floating, .displayLedge, .floating],
+            [.marketCrate, .compartment, .marketCrate],
+            [.arched, .floating, .displayLedge],
+            [.marketCrate, .arched, .marketCrate],
+        ]
+        let pattern = patterns[index % patterns.count]
+
+        return layouts.map { layout in
+            let row = layout.rowRange.lowerBound
+            let shelf = layout.columnRange.lowerBound / ShelfSortRules.slotsPerShelf
+            let style: ShelfSortShelfStyle
+            if difficulty(forLevelAt: index) == .superHard,
+               row >= 3,
+               shelf == 0 || shelf == 2 {
+                style = .cubbies
+            } else {
+                style = pattern[(row + shelf) % pattern.count]
+            }
             return ShelfSortShelfLayout(
                 id: layout.id,
                 rowRange: layout.rowRange,
                 columnRange: layout.columnRange,
-                style: usesCubbies ? .cubbies : layout.style
+                style: style
             )
         }
     }
@@ -279,12 +322,13 @@ final class ShelfSortGameViewModel: ObservableObject {
         selectedLevelIndex = index
         board = presentedBoard
         self.difficulty = difficulty
-        shelfLayouts = configuredShelfLayouts(for: level, board: presentedBoard, at: index)
+        shelfLayouts = configuredShelfLayouts(board: presentedBoard, at: index)
         moveCount = 0
         remainingTime = max(level.timeLimit, 0)
         isTimeExpired = remainingTime <= 0
         isPaused = false
         didCompleteLevel = false
+        completedLevelIndex = nil
         lastUnlockedLevel = nil
         isResolving = false
         activeComboIndex = nil
@@ -362,6 +406,7 @@ final class ShelfSortGameViewModel: ObservableObject {
         activeComboIndex = nil
         if ShelfSortEngine.isWon(finalBoard) {
             stopTimer()
+            completedLevelIndex = selectedLevelIndex
             unlockNextLevel(after: selectedLevelIndex)
             didCompleteLevel = true
         }

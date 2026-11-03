@@ -32,7 +32,7 @@ final class SupabaseShelfSortBoardRepositoryTests: XCTestCase {
         XCTAssertEqual(MockURLProtocol.requestCount, 1)
 
         let persisted: ShelfSortGeneratedLevel? = try await cache.value(
-            for: CacheKey("shelf-sort.board.v6.level-2")
+            for: CacheKey("shelf-sort.board.v7.level-2")
         )
         XCTAssertEqual(persisted, first)
     }
@@ -77,7 +77,7 @@ final class SupabaseShelfSortBoardRepositoryTests: XCTestCase {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = CodableDataCache(disk: try DiskDataCache(directory: directory))
-        let key = CacheKey<ShelfSortGeneratedLevel>("shelf-sort.board.v6.level-3")
+        let key = CacheKey<ShelfSortGeneratedLevel>("shelf-sort.board.v7.level-3")
         let cached = ShelfSortGeneratedLevel(
             board: Self.board(),
             solutionLength: 5,
@@ -114,6 +114,31 @@ final class SupabaseShelfSortBoardRepositoryTests: XCTestCase {
         XCTAssertTrue(result.board.rows.allSatisfy { $0.count == 9 })
         XCTAssertEqual(ShelfSortEngine.itemCounts(in: result.board).values.reduce(0, +), 30)
         XCTAssertEqual(result.difficulty, .hard)
+    }
+
+    func testFallbackLevelsDistributeItemsAcrossSlotsWithinMaximumDepth() async throws {
+        for level in [11, 12] {
+            MockURLProtocol.handler = { _ in .init(data: Data("[]".utf8)) }
+            let directory = temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let repository = SupabaseShelfSortBoardRepository(
+                client: HTTPClient(baseURL: URL(string: "https://example.com")!, session: makeSession()),
+                cache: CodableDataCache(disk: try DiskDataCache(directory: directory))
+            )
+
+            let result = try await repository.board(forLevel: level)
+            let slots = result.board.rows.flatMap { $0 }
+            let itemCount = level == 11 ? 42 : 63
+            let expectedFilledSlots = level == 11 ? 21 : 27
+
+            XCTAssertEqual(ShelfSortEngine.itemCounts(in: result.board).values.reduce(0, +), itemCount)
+            XCTAssertEqual(slots.filter { !$0.isEmpty }.count, expectedFilledSlots)
+            XCTAssertTrue(slots.allSatisfy { $0.layers.count <= ShelfSortRules.maximumItemsPerSlot })
+            XCTAssertTrue(slots.allSatisfy { slot in
+                zip(slot.layers, slot.layers.dropFirst()).allSatisfy(!=)
+            })
+            XCTAssertTrue(ShelfSortEngine.findMatches(in: result.board).isEmpty)
+        }
     }
 
     func testThrowsWhenRPCReturnsNoBoard() async throws {
