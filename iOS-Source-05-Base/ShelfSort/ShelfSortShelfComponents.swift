@@ -18,7 +18,7 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
     let reduceMotion: Bool
     let slotContent: (ShelfSortSlot, ShelfSortSlotPosition, CGFloat) -> SlotContent
 
-    @State private var isElevatorMoving = false
+    @State private var elevatorStartDate = Date()
 
     var body: some View {
         GeometryReader { proxy in
@@ -48,10 +48,13 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
                     )
 
                     if isCenterElevatorEnabled, !reduceMotion {
-                        animatedElevatorColumn(
-                            spacing: verticalSpacing,
-                            horizontalSpacing: horizontalSpacing
-                        )
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                            elevatorColumn(
+                                at: timeline.date,
+                                spacing: verticalSpacing,
+                                horizontalSpacing: horizontalSpacing
+                            )
+                        }
                     } else {
                         stationaryColumn(
                             groupStart: ShelfSortRules.slotsPerShelf,
@@ -94,7 +97,8 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
         .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    private func animatedElevatorColumn(
+    private func elevatorColumn(
+        at date: Date,
         spacing: CGFloat,
         horizontalSpacing: CGFloat
     ) -> some View {
@@ -106,54 +110,47 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
             )
             let shelfStride = shelfHeight + spacing
             let cycleHeight = shelfStride * CGFloat(shelfCount)
+            let elapsed = max(date.timeIntervalSince(elevatorStartDate), 0)
+            let distance = CGFloat(elapsed / 2.8) * shelfStride
 
             ZStack(alignment: .top) {
-                elevatorSequence(
-                    shelfHeight: shelfHeight,
-                    spacing: spacing,
-                    horizontalSpacing: horizontalSpacing
-                )
-                .offset(y: isElevatorMoving ? cycleHeight : 0)
+                ForEach(board.rows.indices, id: \.self) { row in
+                    let y = (CGFloat(row) * shelfStride + distance)
+                        .truncatingRemainder(dividingBy: cycleHeight)
 
-                elevatorSequence(
-                    shelfHeight: shelfHeight,
-                    spacing: spacing,
-                    horizontalSpacing: horizontalSpacing
-                )
-                .offset(y: isElevatorMoving ? 0 : -cycleHeight)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
-            .drawingGroup(opaque: false, colorMode: .nonLinear)
-            .animation(
-                .linear(duration: Double(shelfCount) * 2.8)
-                    .repeatForever(autoreverses: false),
-                value: isElevatorMoving
-            )
-            .onAppear {
-                guard !isElevatorMoving else { return }
-                DispatchQueue.main.async {
-                    isElevatorMoving = true
+                    elevatorShelf(
+                        row: row,
+                        y: y,
+                        shelfHeight: shelfHeight,
+                        horizontalSpacing: horizontalSpacing
+                    )
+
+                    elevatorShelf(
+                        row: row,
+                        y: y - cycleHeight,
+                        shelfHeight: shelfHeight,
+                        horizontalSpacing: horizontalSpacing
+                    )
                 }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .clipped()
         }
     }
 
-    private func elevatorSequence(
+    private func elevatorShelf(
+        row: Int,
+        y: CGFloat,
         shelfHeight: CGFloat,
-        spacing: CGFloat,
         horizontalSpacing: CGFloat
     ) -> some View {
-        VStack(spacing: spacing) {
-            ForEach(board.rows.indices, id: \.self) { row in
-                shelfGroup(
-                    row: row,
-                    groupStart: ShelfSortRules.slotsPerShelf,
-                    horizontalSpacing: horizontalSpacing
-                )
-                .frame(height: shelfHeight)
-            }
-        }
+        shelfGroup(
+            row: row,
+            groupStart: ShelfSortRules.slotsPerShelf,
+            horizontalSpacing: horizontalSpacing
+        )
+        .frame(height: shelfHeight)
+        .offset(y: y)
     }
 
     @ViewBuilder
@@ -164,7 +161,7 @@ struct ShelfSortCabinetView<SlotContent: View>: View {
     ) -> some View {
         let slots = board.rows[row]
         let groupEnd = min(groupStart + ShelfSortRules.slotsPerShelf, slots.count)
-        let columns = Array(groupStart..<groupEnd)
+        let columns = groupStart < groupEnd ? Array(groupStart..<groupEnd) : []
 
         if usesSingleSlotCubbies(row: row, groupStart: groupStart) {
             let visibleColumns = Array(columns.prefix(2))

@@ -1,5 +1,16 @@
 import Foundation
 
+public enum ShelfSortGameplaySource: String, Codable, CaseIterable, Sendable {
+    case levelMap
+    case dailyChallenge
+    case retry
+}
+
+public enum ShelfSortAbandonReason: String, Codable, CaseIterable, Sendable {
+    case home
+    case levelChanged
+}
+
 /// Project-owned analytics events with stable names and privacy-reviewed parameters.
 ///
 /// Call one factory for each explicit lifecycle transition. Provider SDK adapters may translate these
@@ -110,6 +121,147 @@ public enum StandardAnalyticsEvents {
         return AnalyticsEvent(name: "entitlement_changed", parameters: parameters)
     }
 
+    public static func shelfSortLevelStarted(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        source: ShelfSortGameplaySource = .levelMap
+    ) -> AnalyticsEvent {
+        AnalyticsEvent(
+            name: "level_started",
+            parameters: shelfSortLevelParameters(
+                levelID: levelID,
+                difficulty: difficulty,
+                source: source
+            )
+        )
+    }
+
+    public static func shelfSortLevelCompleted(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        source: ShelfSortGameplaySource = .levelMap,
+        completion: ShelfSortCompletionResult
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: source
+        )
+        parameters["stars"] = .integer(completion.stars.rawValue)
+        parameters["move_count"] = .integer(completion.moves)
+        parameters["elapsed_time_seconds"] = .integer(Int(completion.elapsedTime))
+        parameters["time_remaining_seconds"] = .integer(Int(completion.remainingTime))
+        return AnalyticsEvent(name: "level_completed", parameters: parameters)
+    }
+
+    public static func shelfSortLevelFailed(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        source: ShelfSortGameplaySource = .levelMap,
+        reason: ShelfSortFailureReason,
+        moves: Int
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: source
+        )
+        parameters["failure_code"] = .string(reason.rawValue)
+        parameters["move_count"] = .integer(max(0, moves))
+        return AnalyticsEvent(name: "level_failed", parameters: parameters)
+    }
+
+    public static func shelfSortHintUsed(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        source: ShelfSortGameplaySource = .levelMap
+    ) -> AnalyticsEvent {
+        AnalyticsEvent(
+            name: "hint_used",
+            parameters: shelfSortLevelParameters(
+                levelID: levelID,
+                difficulty: difficulty,
+                source: source
+            )
+        )
+    }
+
+    public static func shelfSortItemMoved(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        move: ShelfSortMove,
+        moveCount: Int,
+        settledValidMoveCount: Int,
+        chainCount: Int
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: .levelMap
+        )
+        parameters.merge([
+            "move_count": .integer(max(0, moveCount)),
+            "source_row": .integer(move.from.row),
+            "source_column": .integer(move.from.column),
+            "target_row": .integer(move.to.row),
+            "target_column": .integer(move.to.column),
+            "valid_move_count": .integer(max(0, settledValidMoveCount)),
+            "chain_count": .integer(max(0, chainCount)),
+        ]) { _, newValue in newValue }
+        return AnalyticsEvent(name: "item_moved", parameters: parameters)
+    }
+
+    public static func shelfSortLevelRestarted(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        restartCount: Int,
+        moves: Int,
+        remainingTime: TimeInterval
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: .retry
+        )
+        let remainingSeconds = remainingTime.isFinite ? max(0, Int(remainingTime)) : 0
+        parameters.merge([
+            "restart_count": .integer(max(0, restartCount)),
+            "move_count": .integer(max(0, moves)),
+            "remaining_time_seconds": .integer(remainingSeconds),
+        ]) { _, newValue in newValue }
+        return AnalyticsEvent(name: "level_restarted", parameters: parameters)
+    }
+
+    public static func shelfSortTimeExpired(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        moves: Int
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: .levelMap
+        )
+        parameters["move_count"] = .integer(max(0, moves))
+        return AnalyticsEvent(name: "time_expired", parameters: parameters)
+    }
+
+    public static func shelfSortLevelAbandoned(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        moves: Int,
+        reason: ShelfSortAbandonReason
+    ) -> AnalyticsEvent {
+        var parameters = shelfSortLevelParameters(
+            levelID: levelID,
+            difficulty: difficulty,
+            source: .levelMap
+        )
+        parameters["move_count"] = .integer(max(0, moves))
+        parameters["abandon_reason"] = .string(reason.rawValue)
+        return AnalyticsEvent(name: "level_abandoned", parameters: parameters)
+    }
+
     public static func adRequested(_ placement: AdPlacement) -> AnalyticsEvent {
         adEvent(name: "ad_requested", placement: placement)
     }
@@ -170,6 +322,18 @@ public enum StandardAnalyticsEvents {
             parameters["mediation_adapter_name"] = .string(mediationAdapterName)
         }
         return AnalyticsEvent(name: "ad_revenue_paid", parameters: parameters)
+    }
+
+    private static func shelfSortLevelParameters(
+        levelID: Int,
+        difficulty: ShelfSortDifficulty,
+        source: ShelfSortGameplaySource
+    ) -> [String: AnalyticsValue] {
+        [
+            "level_id": .integer(levelID),
+            "difficulty": .string(difficulty.rawValue),
+            "source": .string(source.rawValue),
+        ]
     }
 
     private static func productParameters(

@@ -1,5 +1,47 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "chapters": [
+    {
+      "id": "pantry-basics",
+      "title": "Pantry Basics",
+      "subtitle": "Learn moves and simple matches",
+      "requiredTotalStars": 0,
+      "theme": "grocery",
+      "levelIDs": [1, 2, 3]
+    },
+    {
+      "id": "busy-shelves",
+      "title": "Busy Shelves",
+      "subtitle": "More items and fewer open spaces",
+      "requiredTotalStars": 5,
+      "theme": "bakery",
+      "levelIDs": [4, 5, 6]
+    },
+    {
+      "id": "locked-stock",
+      "title": "Locked Stock",
+      "subtitle": "Clear matches to open locked slots",
+      "requiredTotalStars": 11,
+      "theme": "dairy",
+      "levelIDs": [7, 8]
+    },
+    {
+      "id": "moving-aisles",
+      "title": "Moving Aisles",
+      "subtitle": "Master the center elevator",
+      "requiredTotalStars": 17,
+      "theme": "produce",
+      "levelIDs": [9, 10]
+    },
+    {
+      "id": "master-market",
+      "title": "Master Market",
+      "subtitle": "Combine every Shelf Sort mechanic",
+      "requiredTotalStars": 23,
+      "theme": "market",
+      "levelIDs": [11, 12]
+    }
+  ],
   "levels": [
     {
       "id": 1,

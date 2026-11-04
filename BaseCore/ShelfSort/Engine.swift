@@ -5,27 +5,32 @@ public enum ShelfSortEngine {
         var matches = Set<ShelfSortSlotPosition>()
 
         for rowIndex in board.rows.indices {
-            var runStart = 0
-            while runStart < board.rows[rowIndex].count {
-                let startingSlot = board.rows[rowIndex][runStart]
-                guard isMatchable(startingSlot), let runItem = startingSlot.front else {
-                    runStart += 1
-                    continue
-                }
+            let row = board.rows[rowIndex]
+            for shelfStart in stride(from: 0, to: row.count, by: ShelfSortRules.slotsPerShelf) {
+                let shelfEnd = min(shelfStart + ShelfSortRules.slotsPerShelf, row.count)
+                var runStart = shelfStart
 
-                var runEnd = runStart + 1
-                while runEnd < board.rows[rowIndex].count,
-                      isMatchable(board.rows[rowIndex][runEnd]),
-                      board.rows[rowIndex][runEnd].front == runItem {
-                    runEnd += 1
-                }
-
-                if runEnd - runStart >= 3 {
-                    for column in runStart..<runEnd {
-                        matches.insert(.init(row: rowIndex, column: column))
+                while runStart < shelfEnd {
+                    let startingSlot = row[runStart]
+                    guard isMatchable(startingSlot), let runItem = startingSlot.front else {
+                        runStart += 1
+                        continue
                     }
+
+                    var runEnd = runStart + 1
+                    while runEnd < shelfEnd,
+                          isMatchable(row[runEnd]),
+                          row[runEnd].front == runItem {
+                        runEnd += 1
+                    }
+
+                    if runEnd - runStart >= ShelfSortRules.visibleItemsPerShelf {
+                        for column in runStart..<runEnd {
+                            matches.insert(.init(row: rowIndex, column: column))
+                        }
+                    }
+                    runStart = runEnd
                 }
-                runStart = runEnd
             }
         }
 
@@ -46,6 +51,25 @@ public enum ShelfSortEngine {
               isMovable(targetSlot)
         else { return false }
         return true
+    }
+
+    public static func validMoves(in board: ShelfSortBoard) -> [ShelfSortMove] {
+        board.positions.flatMap { source in
+            board.positions.compactMap { target in
+                guard isValidMove(from: source, to: target, board: board) else { return nil }
+                return ShelfSortMove(from: source, to: target)
+            }
+        }
+    }
+
+    public static func recommendedMove(in board: ShelfSortBoard) -> ShelfSortMove? {
+        validMoves(in: board).max { lhs, rhs in
+            let leftScore = hintScore(for: lhs, in: board)
+            let rightScore = hintScore(for: rhs, in: board)
+            if leftScore != rightScore { return leftScore < rightScore }
+            if lhs.from != rhs.from { return positionSort(rhs.from, lhs.from) }
+            return positionSort(rhs.to, lhs.to)
+        }
     }
 
     public static func applyMove(
@@ -128,6 +152,22 @@ public enum ShelfSortEngine {
 
     public static func hasMultipleOfThreeItemCounts(_ board: ShelfSortBoard) -> Bool {
         itemCounts(in: board).values.allSatisfy { $0.isMultiple(of: 3) }
+    }
+
+    private static func hintScore(
+        for move: ShelfSortMove,
+        in board: ShelfSortBoard
+    ) -> (removedItems: Int, chainCount: Int, adjacentItems: Int, revealedDepth: Int) {
+        let movedBoard = applyMove(move, to: board)
+        let resolution = resolveChains(movedBoard)
+        let removedItems = resolution.steps.reduce(0) { $0 + $1.removed.count }
+        let movedItem = board.slot(at: move.from)?.front
+        let adjacentItems = [-1, 1].reduce(into: 0) { count, offset in
+            let position = ShelfSortSlotPosition(row: move.to.row, column: move.to.column + offset)
+            if movedBoard.slot(at: position)?.front == movedItem { count += 1 }
+        }
+        let revealedDepth = board.slot(at: move.from)?.layers.count ?? 0
+        return (removedItems, resolution.steps.count, adjacentItems, revealedDepth)
     }
 
     private static func isMovable(_ slot: ShelfSortSlot) -> Bool {

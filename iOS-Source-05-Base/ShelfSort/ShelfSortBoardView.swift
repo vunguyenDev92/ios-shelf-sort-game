@@ -93,7 +93,10 @@ struct ShelfSortBoardView: View {
     let isInputLocked: Bool
     let removedPositions: Set<ShelfSortSlotPosition>
     let reduceMotion: Bool
+    let hintedMove: ShelfSortMove?
+    let canMove: (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Bool
     let onMove: (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Void
+    let onFeedback: (ShelfSortFeedbackEvent) -> Void
 
     init(
         board: ShelfSortBoard,
@@ -103,7 +106,10 @@ struct ShelfSortBoardView: View {
         isInputLocked: Bool,
         removedPositions: Set<ShelfSortSlotPosition>,
         reduceMotion: Bool,
-        onMove: @escaping (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Void
+        hintedMove: ShelfSortMove? = nil,
+        canMove: @escaping (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Bool = { _, _ in true },
+        onMove: @escaping (ShelfSortSlotPosition, ShelfSortSlotPosition) -> Void,
+        onFeedback: @escaping (ShelfSortFeedbackEvent) -> Void = { _ in }
     ) {
         self.board = board
         self.shelfLayouts = shelfLayouts ?? ShelfSortShelfLayout.grid(
@@ -115,13 +121,18 @@ struct ShelfSortBoardView: View {
         self.isInputLocked = isInputLocked
         self.removedPositions = removedPositions
         self.reduceMotion = reduceMotion
+        self.hintedMove = hintedMove
+        self.canMove = canMove
         self.onMove = onMove
+        self.onFeedback = onFeedback
     }
 
     @State private var slotFrames: [ShelfSortSlotPosition: [CGRect]] = [:]
     @State private var isCollectingSlotFrames = false
     @State private var draggedSource: ShelfSortSlotPosition?
     @State private var dragLocation: CGPoint?
+    @State private var hoveredTarget: ShelfSortSlotPosition?
+    @State private var rejectedPosition: ShelfSortSlotPosition?
     @State private var selectedSource: ShelfSortSlotPosition?
 
     private let coordinateSpaceName = "shelf-sort-board"
@@ -158,6 +169,16 @@ struct ShelfSortBoardView: View {
                 guard isCollectingSlotFrames else { return }
                 slotFrames = frames
             }
+            .onChange(of: isInputLocked) { locked in
+                guard locked else { return }
+                resetInteraction()
+            }
+            .onChange(of: board) { _ in
+                if let selectedSource,
+                   board.slot(at: selectedSource)?.front == nil {
+                    self.selectedSource = nil
+                }
+            }
         }
     }
 
@@ -170,16 +191,26 @@ struct ShelfSortBoardView: View {
         let isDragged = draggedSource == position
         let isRemoved = removedPositions.contains(position)
         let isSelected = selectedSource == position
+        let isValidDestination = activeSource.map { canMove($0, position) } ?? false
+        let isHovered = hoveredTarget == position
+        let isHintSource = hintedMove?.from == position
+        let isHintTarget = hintedMove?.to == position
+        let isRejected = rejectedPosition == position
+        let highlight = slotHighlight(
+            isSelected: isSelected,
+            isValidDestination: isValidDestination,
+            isHovered: isHovered,
+            isHintSource: isHintSource,
+            isHintTarget: isHintTarget,
+            isRejected: isRejected
+        )
 
         ZStack {
             RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-                .fill(isSelected ? Color(red: 0.38, green: 0.85, blue: 0.73).opacity(0.22) : Color.black.opacity(0.2))
+                .fill(highlight.color.opacity(highlight.fillOpacity))
                 .overlay(
                     RoundedRectangle(cornerRadius: BaseRadius.medium, style: .continuous)
-                        .stroke(
-                            isSelected ? Color(red: 0.38, green: 0.85, blue: 0.73) : Color.white.opacity(0.15),
-                            lineWidth: isSelected ? 3 : 1
-                        )
+                        .stroke(highlight.color, lineWidth: highlight.lineWidth)
                 )
 
             ForEach(
@@ -207,6 +238,7 @@ struct ShelfSortBoardView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: slot.layers)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isRejected)
         .frame(width: size, height: size * 1.08)
         .contentShape(Rectangle())
         .background(
@@ -224,7 +256,12 @@ struct ShelfSortBoardView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("shelfSort.slot.r\(position.row).c\(position.column)")
         .accessibilityLabel(accessibilityLabel(for: slot, position: position))
-        .accessibilityValue(isSelected ? "Selected" : "")
+        .accessibilityValue(accessibilityValue(
+            isSelected: isSelected,
+            isValidDestination: isValidDestination,
+            isHintSource: isHintSource,
+            isHintTarget: isHintTarget
+        ))
         .accessibilityHint(slot.isEmpty ? "Select after choosing an item to move here." : "Double tap to select this item.")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -238,21 +275,45 @@ struct ShelfSortBoardView: View {
                 guard !isInputLocked, slot.front != nil, isMovable(slot) else { return }
                 if draggedSource == nil {
                     isCollectingSlotFrames = true
+                    onFeedback(.pickup)
                 }
                 draggedSource = position
                 dragLocation = value.location
+                let target = dropTarget(at: value.location, source: position)
+                if target != hoveredTarget, target != nil {
+                    onFeedback(.validTarget)
+                }
+                hoveredTarget = target
             }
             .onEnded { value in
                 guard let source = draggedSource else { return }
                 if let target = dropTarget(at: value.location, source: source) {
+                    if !reduceMotion,
+                       let targetFrame = nearestFrame(for: target, to: value.location) {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                            dragLocation = CGPoint(x: targetFrame.midX, y: targetFrame.midY)
+                        }
+                    }
                     onMove(source, target)
+                    onFeedback(.move)
+                } else {
+                    rejectedPosition = source
+                    onFeedback(.invalidMove)
+                    if !reduceMotion,
+                       let sourceFrame = nearestFrame(for: source, to: value.location) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.62)) {
+                            dragLocation = CGPoint(x: sourceFrame.midX, y: sourceFrame.midY)
+                        }
+                    }
                 }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                     draggedSource = nil
                     dragLocation = nil
+                    hoveredTarget = nil
                 }
                 isCollectingSlotFrames = false
                 slotFrames = [:]
+                clearRejectedPosition()
             }
     }
 
@@ -261,14 +322,21 @@ struct ShelfSortBoardView: View {
         if let source = selectedSource {
             if source == position {
                 selectedSource = nil
-            } else if slot.isEmpty, isMovable(slot) {
+            } else if canMove(source, position) {
                 onMove(source, position)
+                onFeedback(.move)
                 selectedSource = nil
             } else if slot.front != nil, isMovable(slot) {
                 selectedSource = position
+                onFeedback(.pickup)
+            } else {
+                rejectedPosition = position
+                onFeedback(.invalidMove)
+                clearRejectedPosition()
             }
         } else if slot.front != nil, isMovable(slot) {
             selectedSource = position
+            onFeedback(.pickup)
         }
     }
 
@@ -277,9 +345,7 @@ struct ShelfSortBoardView: View {
         source: ShelfSortSlotPosition
     ) -> ShelfSortSlotPosition? {
         let candidates = slotFrames.compactMap { position, frames -> (ShelfSortSlotPosition, CGFloat)? in
-            guard position != source,
-                  board.slot(at: position)?.isEmpty == true,
-                  let slot = board.slot(at: position), isMovable(slot),
+            guard canMove(source, position),
                   let distance = frames.compactMap({ frame -> CGFloat? in
                       let distance = hypot(frame.midX - location.x, frame.midY - location.y)
                       let tolerance = max(frame.width, frame.height) * 0.72
@@ -289,6 +355,67 @@ struct ShelfSortBoardView: View {
             return (position, distance)
         }
         return candidates.min(by: { $0.1 < $1.1 })?.0
+    }
+
+    private var activeSource: ShelfSortSlotPosition? {
+        draggedSource ?? selectedSource
+    }
+
+    private func nearestFrame(
+        for position: ShelfSortSlotPosition,
+        to location: CGPoint
+    ) -> CGRect? {
+        slotFrames[position]?.min {
+            hypot($0.midX - location.x, $0.midY - location.y)
+                < hypot($1.midX - location.x, $1.midY - location.y)
+        }
+    }
+
+    private func resetInteraction() {
+        draggedSource = nil
+        dragLocation = nil
+        hoveredTarget = nil
+        selectedSource = nil
+        isCollectingSlotFrames = false
+        slotFrames = [:]
+    }
+
+    private func clearRejectedPosition() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                rejectedPosition = nil
+            }
+        }
+    }
+
+    private func slotHighlight(
+        isSelected: Bool,
+        isValidDestination: Bool,
+        isHovered: Bool,
+        isHintSource: Bool,
+        isHintTarget: Bool,
+        isRejected: Bool
+    ) -> (color: Color, fillOpacity: Double, lineWidth: CGFloat) {
+        if isRejected { return (Color.red, 0.28, 3) }
+        if isHovered { return (Color(red: 0.38, green: 0.85, blue: 0.73), 0.38, 4) }
+        if isHintTarget { return (Color.yellow, 0.30, 4) }
+        if isHintSource { return (Color.orange, 0.26, 4) }
+        if isSelected { return (Color(red: 0.38, green: 0.85, blue: 0.73), 0.22, 3) }
+        if isValidDestination { return (Color(red: 0.38, green: 0.85, blue: 0.73), 0.13, 2) }
+        return (Color.white.opacity(0.15), 0.20, 1)
+    }
+
+    private func accessibilityValue(
+        isSelected: Bool,
+        isValidDestination: Bool,
+        isHintSource: Bool,
+        isHintTarget: Bool
+    ) -> String {
+        if isHintSource { return "Hint source" }
+        if isHintTarget { return "Hint destination" }
+        if isSelected { return "Selected" }
+        if isValidDestination { return "Valid drop target" }
+        return ""
     }
 
     private func isMovable(_ slot: ShelfSortSlot) -> Bool {

@@ -64,3 +64,14 @@ jobs:
             --header "x-generator-secret: $SUPABASE_GENERATOR_SECRET" \
             --data '{}' \
             "https://cbegdbdxsyndqgibfdct.supabase.co/functions/v1/generate-shelf-sort-boards"
+
+      - name: Publish daily challenge window
+        env:
+          SUPABASE_GENERATOR_SECRET: ${{ secrets.SUPABASE_GENERATOR_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --header "x-generator-secret: $SUPABASE_GENERATOR_SECRET" \
+            --data '{"mode":"daily_challenges","publish":true,"days":14}' \
+            "https://cbegdbdxsyndqgibfdct.supabase.co/functions/v1/generate-shelf-sort-boards"

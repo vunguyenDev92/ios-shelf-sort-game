@@ -23,10 +23,32 @@ final class ShelfSortGameViewModel: ObservableObject {
     @Published private(set) var removedPositions: Set<ShelfSortSlotPosition> = []
     @Published private(set) var completedMatchCount = 0
     @Published private(set) var loadingLevelIndex: Int?
+    @Published private(set) var hintedMove: ShelfSortMove?
+    @Published private(set) var progression = ShelfSortProgression()
+    @Published private(set) var chapters: [ShelfSortChapter] = []
+    @Published private(set) var earnedStars: ShelfSortStarRating?
+    @Published private(set) var lastProgressionUpdate: ShelfSortProgressionUpdate?
+    @Published private(set) var dailyChallenge: ShelfSortDailyChallenge?
+    @Published private(set) var isLoadingDailyChallenge = false
+    @Published private(set) var dailyChallengeError: String?
+    @Published private(set) var isDailyMode = false
+    @Published private(set) var isAttemptActive = false
+    @Published private(set) var failureReason: ShelfSortFailureReason?
     @Published var errorMessage: String?
+
+    var selectedLevelID: Int? {
+        levelIdentifiers.indices.contains(selectedLevelIndex) ? levelIdentifiers[selectedLevelIndex] : nil
+    }
+
+    var completedLevelID: Int? {
+        completedLevelIndex.flatMap { levelIdentifiers.indices.contains($0) ? levelIdentifiers[$0] : nil }
+    }
 
     private let loader: ShelfSortLevelLoader
     private let boardProvider: any ShelfSortBoardProviding
+    private let progressionRepository: (any ShelfSortProgressionRepository)?
+    private let dailyChallengeProvider: (any ShelfSortDailyChallengeProviding)?
+    private let analytics: any AnalyticsTracking
     private let sleep: @Sendable (UInt64) async -> Void
     private let timerSleep: @Sendable (UInt64) async -> Void
     private static let progressKey = "shelfSort.highestUnlockedLevel"
@@ -39,6 +61,9 @@ final class ShelfSortGameViewModel: ObservableObject {
 
     init(
         boardProvider: any ShelfSortBoardProviding,
+        progressionRepository: (any ShelfSortProgressionRepository)? = nil,
+        dailyChallengeProvider: (any ShelfSortDailyChallengeProviding)? = nil,
+        analytics: any AnalyticsTracking = NoOpAnalyticsTracker(),
         loader: ShelfSortLevelLoader = .init(),
         sleep: @escaping @Sendable (UInt64) async -> Void = { nanoseconds in
             try? await Task.sleep(nanoseconds: nanoseconds)
@@ -49,6 +74,9 @@ final class ShelfSortGameViewModel: ObservableObject {
     ) {
         self.loader = loader
         self.boardProvider = boardProvider
+        self.progressionRepository = progressionRepository
+        self.dailyChallengeProvider = dailyChallengeProvider
+        self.analytics = analytics
         self.sleep = sleep
         self.timerSleep = timerSleep
         highestUnlockedLevel = max(UserDefaults.standard.integer(forKey: Self.progressKey), 0)
@@ -75,18 +103,68 @@ final class ShelfSortGameViewModel: ObservableObject {
             prefetchTask?.cancel()
             levelIdentifiers = catalog.levels.map(\.id)
             levelDifficulties = catalog.levels.map(\.difficulty)
+            chapters = catalog.chapters
             loadedLevels = [:]
             loadingTasks = [:]
             levelCount = catalog.levels.count
-            highestUnlockedLevel = min(
-                max(highestUnlockedLevel, 0),
-                max(levelCount - 1, 0)
-            )
+            let restoredIndex: Int
+            if let progressionRepository {
+                progression = try await progressionRepository.load(campaignLevelIDs: levelIdentifiers)
+                highestUnlockedLevel = levelIdentifiers.indices.last(where: {
+                    progression.unlockedLevelIDs.contains(levelIdentifiers[$0])
+                }) ?? 0
+                restoredIndex = progression.lastSelectedLevelID
+                    .flatMap { levelIdentifiers.firstIndex(of: $0) } ?? highestUnlockedLevel
+            } else {
+                highestUnlockedLevel = min(
+                    max(highestUnlockedLevel, 0),
+                    max(levelCount - 1, 0)
+                )
+                restoredIndex = 0
+            }
             errorMessage = nil
-            await selectLevel(at: 0)
+            await selectLevel(at: restoredIndex)
+            await loadDailyChallenge()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    func loadDailyChallenge() async {
+        guard let dailyChallengeProvider else { return }
+        isLoadingDailyChallenge = true
+        dailyChallengeError = nil
+        defer { isLoadingDailyChallenge = false }
+        do {
+            dailyChallenge = try await dailyChallengeProvider.currentChallenge()
+        } catch {
+            dailyChallengeError = error.localizedDescription
+        }
+    }
+
+    func selectDailyChallenge() async {
+        guard let dailyChallenge else { return }
+        transitionTask?.cancel()
+        stopTimer()
+        isDailyMode = true
+        board = dailyChallenge.level.board
+        difficulty = dailyChallenge.level.difficulty
+        shelfLayouts = dailyChallenge.level.shelfLayouts
+        activeComboIndex = nil
+        removedPositions = []
+        moveCount = 0
+        remainingTime = dailyChallenge.level.timeLimit
+        isTimeExpired = false
+        isPaused = true
+        isAttemptActive = false
+        failureReason = nil
+        didCompleteLevel = false
+        completedLevelIndex = nil
+        isResolving = false
+        completedMatchCount = 0
+        hintedMove = nil
+        earnedStars = nil
+        lastProgressionUpdate = nil
     }
 
     func selectLevel(at index: Int) async {
@@ -97,7 +175,14 @@ final class ShelfSortGameViewModel: ObservableObject {
         do {
             let level = try await level(at: index)
             guard !Task.isCancelled else { return }
+            isDailyMode = false
             apply(level, at: index)
+            if let progressionRepository {
+                progression = try await progressionRepository.selectCampaignLevel(
+                    id: levelIdentifiers[index],
+                    campaignLevelIDs: levelIdentifiers
+                )
+            }
             errorMessage = nil
             prefetchLevel(after: index)
         } catch is CancellationError {
@@ -110,12 +195,83 @@ final class ShelfSortGameViewModel: ObservableObject {
     }
 
     func restart() {
+        if isDailyMode {
+            Task { await selectDailyChallenge(); startPreparedGame() }
+            return
+        }
         guard let level = loadedLevels[selectedLevelIndex] else { return }
+        let levelID = levelIdentifiers[selectedLevelIndex]
+        let previousMoves = moveCount
+        let previousRemainingTime = remainingTime
+        let nextRestartCount = (progression.progress(for: levelID)?.restarts ?? 0) + 1
         apply(level, at: selectedLevelIndex)
+        startPreparedGame(recordAttempt: false)
+        Task {
+            do {
+                if let progressionRepository {
+                    progression = try await progressionRepository.recordCampaignRestart(
+                        levelID: levelID,
+                        at: Date()
+                    )
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            await analytics.track(
+                StandardAnalyticsEvents.shelfSortLevelRestarted(
+                    levelID: levelID,
+                    difficulty: difficulty,
+                    restartCount: nextRestartCount,
+                    moves: previousMoves,
+                    remainingTime: previousRemainingTime
+                )
+            )
+        }
     }
 
     func startSelectedLevel() async {
-        await selectLevel(at: selectedLevelIndex)
+        if isDailyMode {
+            startPreparedGame()
+        } else {
+            await selectLevel(at: selectedLevelIndex)
+            startPreparedGame()
+        }
+    }
+
+    func startPreparedGame(recordAttempt: Bool = true) {
+        guard isPaused, !isTimeExpired else { return }
+        isPaused = false
+        isAttemptActive = true
+        failureReason = nil
+        startTimer()
+        guard recordAttempt else { return }
+        Task {
+            do {
+                if isDailyMode, let dailyChallenge {
+                    if let progressionRepository {
+                        progression = try await progressionRepository.recordDailyAttempt(
+                            challengeID: dailyChallenge.id,
+                            challengeDay: dailyChallenge.challengeDay
+                        )
+                    }
+                } else if let levelID = selectedLevelID {
+                    if let progressionRepository {
+                        progression = try await progressionRepository.recordCampaignAttempt(
+                            levelID: levelID,
+                            at: Date()
+                        )
+                    }
+                    await analytics.track(
+                        StandardAnalyticsEvents.shelfSortLevelStarted(
+                            levelID: levelID,
+                            difficulty: difficulty
+                        )
+                    )
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     func nextLevel() async {
@@ -131,12 +287,28 @@ final class ShelfSortGameViewModel: ObservableObject {
     }
 
     func isLevelUnlocked(_ index: Int) -> Bool {
-        (0..<levelCount).contains(index) && index <= highestUnlockedLevel
+        guard (0..<levelCount).contains(index) else { return false }
+        let levelID = levelIdentifiers[index]
+        guard progression.unlockedLevelIDs.isEmpty || progression.unlockedLevelIDs.contains(levelID) else {
+            return false
+        }
+        guard let chapter = chapters.first(where: { $0.levelIDs.contains(levelID) }) else {
+            return index <= highestUnlockedLevel
+        }
+        return progression.isChapterUnlocked(chapter)
     }
 
     func difficulty(forLevelAt index: Int) -> ShelfSortDifficulty {
         guard levelDifficulties.indices.contains(index) else { return .easy }
         return levelDifficulties[index]
+    }
+
+    func levelID(at index: Int) -> Int {
+        levelIdentifiers.indices.contains(index) ? levelIdentifiers[index] : index + 1
+    }
+
+    func levelIndex(for levelID: Int) -> Int? {
+        levelIdentifiers.firstIndex(of: levelID)
     }
 
     private func configuredBoard(
@@ -326,7 +498,9 @@ final class ShelfSortGameViewModel: ObservableObject {
         moveCount = 0
         remainingTime = max(level.timeLimit, 0)
         isTimeExpired = remainingTime <= 0
-        isPaused = false
+        isPaused = true
+        isAttemptActive = false
+        failureReason = nil
         didCompleteLevel = false
         completedLevelIndex = nil
         lastUnlockedLevel = nil
@@ -334,7 +508,9 @@ final class ShelfSortGameViewModel: ObservableObject {
         activeComboIndex = nil
         removedPositions = []
         completedMatchCount = 0
-        startTimer()
+        hintedMove = nil
+        earnedStars = nil
+        lastProgressionUpdate = nil
     }
 
     func pause() {
@@ -354,22 +530,119 @@ final class ShelfSortGameViewModel: ObservableObject {
         return ShelfSortEngine.isValidMove(from: source, to: target, board: board)
     }
 
+    @discardableResult
+    func requestHint() -> ShelfSortMove? {
+        guard !isResolving, !isTimeExpired, !isPaused, let board else { return nil }
+        let move = ShelfSortEngine.recommendedMove(in: board)
+        hintedMove = move
+        if move != nil, let levelID = selectedLevelID {
+            Task {
+                await analytics.track(
+                    StandardAnalyticsEvents.shelfSortHintUsed(
+                        levelID: levelID,
+                        difficulty: difficulty
+                    )
+                )
+            }
+        }
+        return move
+    }
+
+    func clearHint() {
+        hintedMove = nil
+    }
+
+    func abandonCurrentGame() {
+        guard isAttemptActive, !isTimeExpired, !didCompleteLevel else { return }
+        isAttemptActive = false
+        stopTimer()
+        guard let levelID = selectedLevelID, !isDailyMode else { return }
+        Task {
+            if let progressionRepository {
+                progression = try await progressionRepository.recordCampaignAbandon(
+                    levelID: levelID,
+                    at: Date()
+                )
+            }
+            await analytics.track(
+                StandardAnalyticsEvents.shelfSortLevelAbandoned(
+                    levelID: levelID,
+                    difficulty: difficulty,
+                    moves: moveCount,
+                    reason: .home
+                )
+            )
+        }
+    }
+
+    func sceneDidEnterBackground() {
+        guard !isPaused, !isTimeExpired else { return }
+        pause()
+    }
+
     func move(from source: ShelfSortSlotPosition, to target: ShelfSortSlotPosition, reduceMotion: Bool) {
         guard !isResolving, !isTimeExpired, !isPaused, let currentBoard = board,
               ShelfSortEngine.isValidMove(from: source, to: target, board: currentBoard)
         else { return }
 
         transitionTask?.cancel()
+        hintedMove = nil
         moveCount += 1
-        let movedBoard = ShelfSortEngine.applyMove(.init(from: source, to: target), to: currentBoard)
+        let move = ShelfSortMove(from: source, to: target)
+        let movedBoard = ShelfSortEngine.applyMove(move, to: currentBoard)
         let resolution = ShelfSortEngine.resolveChains(movedBoard)
         board = movedBoard
         isResolving = !resolution.steps.isEmpty
+        if let levelID = selectedLevelID, !isDailyMode {
+            Task {
+                await analytics.track(
+                    StandardAnalyticsEvents.shelfSortItemMoved(
+                        levelID: levelID,
+                        difficulty: difficulty,
+                        move: move,
+                        moveCount: moveCount,
+                        settledValidMoveCount: ShelfSortEngine.validMoves(in: resolution.board).count,
+                        chainCount: resolution.steps.count
+                    )
+                )
+            }
+        }
 
-        guard !resolution.steps.isEmpty else { return }
+        guard !resolution.steps.isEmpty else {
+            evaluateSettledBoard(movedBoard)
+            return
+        }
         transitionTask = Task { [weak self] in
             guard let self else { return }
             await self.play(steps: resolution.steps, finalBoard: resolution.board, reduceMotion: reduceMotion)
+        }
+    }
+
+    private func evaluateSettledBoard(_ settledBoard: ShelfSortBoard) {
+        guard !didCompleteLevel, !isTimeExpired else { return }
+        if ShelfSortEngine.isWon(settledBoard) { return }
+        guard ShelfSortEngine.validMoves(in: settledBoard).isEmpty else { return }
+        stopTimer()
+        isTimeExpired = true
+        isAttemptActive = false
+        failureReason = .stuck
+        guard let levelID = selectedLevelID, !isDailyMode else { return }
+        Task {
+            if let progressionRepository {
+                progression = try await progressionRepository.recordCampaignFailure(
+                    levelID: levelID,
+                    reason: .stuck,
+                    at: Date()
+                )
+            }
+            await analytics.track(
+                StandardAnalyticsEvents.shelfSortLevelFailed(
+                    levelID: levelID,
+                    difficulty: difficulty,
+                    reason: .stuck,
+                    moves: moveCount
+                )
+            )
         }
     }
 
@@ -406,9 +679,71 @@ final class ShelfSortGameViewModel: ObservableObject {
         activeComboIndex = nil
         if ShelfSortEngine.isWon(finalBoard) {
             stopTimer()
-            completedLevelIndex = selectedLevelIndex
-            unlockNextLevel(after: selectedLevelIndex)
+            isAttemptActive = false
+            let completedIndex = selectedLevelIndex
+            let levelID = levelIdentifiers[completedIndex]
+            let levelConfig = try? loader.loadCatalog().levels.first { $0.id == levelID }
+            let timeLimit = isDailyMode
+                ? (dailyChallenge?.level.timeLimit ?? remainingTime)
+                : (loadedLevels[completedIndex]?.timeLimit ?? remainingTime)
+            let thresholds = isDailyMode
+                ? (dailyChallenge?.starThresholds ?? .init())
+                : (levelConfig?.starThresholds ?? .init())
+            let stars = ShelfSortScoring.stars(
+                remainingTime: remainingTime,
+                timeLimit: timeLimit,
+                moves: moveCount,
+                thresholds: thresholds
+            )
+            earnedStars = stars
+            completedLevelIndex = completedIndex
+            let nextID = levelIdentifiers.indices.contains(completedIndex + 1)
+                ? levelIdentifiers[completedIndex + 1]
+                : nil
+            let result = ShelfSortCompletionResult(
+                mode: isDailyMode ? .daily : .campaign,
+                contentID: isDailyMode ? (dailyChallenge?.id ?? "daily") : String(levelID),
+                stars: stars,
+                elapsedTime: max(0, timeLimit - remainingTime),
+                remainingTime: remainingTime,
+                moves: moveCount
+            )
+            if let progressionRepository {
+                do {
+                    let update: ShelfSortProgressionUpdate
+                    if isDailyMode, let dailyChallenge {
+                        update = try await progressionRepository.recordDailyCompletion(
+                            result,
+                            challengeID: dailyChallenge.id,
+                            challengeDay: dailyChallenge.challengeDay
+                        )
+                    } else {
+                        update = try await progressionRepository.recordCampaignCompletion(
+                            result,
+                            levelID: levelID,
+                            unlockLevelID: nextID,
+                            campaignLevelIDs: levelIdentifiers
+                        )
+                    }
+                    progression = update.progression
+                    lastProgressionUpdate = update
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            if !isDailyMode {
+                await analytics.track(
+                    StandardAnalyticsEvents.shelfSortLevelCompleted(
+                        levelID: levelID,
+                        difficulty: difficulty,
+                        completion: result
+                    )
+                )
+                unlockNextLevel(after: completedIndex)
+            }
             didCompleteLevel = true
+        } else {
+            evaluateSettledBoard(finalBoard)
         }
     }
 
@@ -447,7 +782,38 @@ final class ShelfSortGameViewModel: ObservableObject {
         remainingTime = max(remainingTime - 1, 0)
         if remainingTime == 0 {
             isTimeExpired = true
+            isAttemptActive = false
+            failureReason = .timeExpired
             stopTimer()
+            guard !isDailyMode, let levelID = selectedLevelID else { return }
+            Task {
+                do {
+                    if let progressionRepository {
+                        progression = try await progressionRepository.recordCampaignFailure(
+                            levelID: levelID,
+                            reason: .timeExpired,
+                            at: Date()
+                        )
+                    }
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+                await analytics.track(
+                    StandardAnalyticsEvents.shelfSortTimeExpired(
+                        levelID: levelID,
+                        difficulty: difficulty,
+                        moves: moveCount
+                    )
+                )
+                await analytics.track(
+                    StandardAnalyticsEvents.shelfSortLevelFailed(
+                        levelID: levelID,
+                        difficulty: difficulty,
+                        reason: .timeExpired,
+                        moves: moveCount
+                    )
+                )
+            }
         }
     }
 }
