@@ -11,43 +11,7 @@ end,
 updated_at = now()
 where level_number between 1 and 8;
 
-create or replace function public.get_shelf_sort_board(requested_level integer)
-returns table (
-    id uuid,
-    level_number integer,
-    seed bigint,
-    board jsonb,
-    solution_length integer,
-    generator_version integer,
-    time_limit double precision,
-    difficulty text,
-    shelf_layouts jsonb
-)
-language sql
-volatile
-security definer
-set search_path = ''
-as $$
-    select
-        boards.id,
-        boards.level_number,
-        boards.seed,
-        boards.board,
-        boards.solution_length,
-        boards.generator_version,
-        templates.time_limit,
-        templates.difficulty,
-        null::jsonb as shelf_layouts
-    from public.shelf_sort_boards as boards
-    join public.shelf_sort_level_templates as templates
-      on templates.level_number = boards.level_number
-    where boards.level_number = requested_level
-      and boards.is_active
-      and templates.is_active
-    order by random()
-    limit 1;
-$$;
-
-revoke all on function public.get_shelf_sort_board(integer) from public;
-grant execute on function public.get_shelf_sort_board(integer) to anon, authenticated;
-alter function public.get_shelf_sort_board(integer) owner to postgres;
+-- Keep the existing RPC signature backward-compatible. The iOS response model
+-- decodes difficulty and shelf_layouts as optional, while campaign presentation
+-- comes from the bundled schema-v2 catalog. A future versioned RPC can add
+-- presentation fields without dropping the production function.

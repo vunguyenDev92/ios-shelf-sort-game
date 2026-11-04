@@ -13,7 +13,9 @@ public final class TypedUserDefaults: KeyValueStoring, @unchecked Sendable {
     public init(defaults: UserDefaults = .standard, namespace: String = "") {
         self.defaults = defaults
         self.namespace = namespace
-        self.encoder = PropertyListEncoder()
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        self.encoder = encoder
         self.decoder = PropertyListDecoder()
     }
 
@@ -24,6 +26,9 @@ public final class TypedUserDefaults: KeyValueStoring, @unchecked Sendable {
             }
 
             do {
+                if let wrapped = try? decoder.decode(StoredValue<Value>.self, from: data) {
+                    return wrapped.value
+                }
                 return try decoder.decode(Value.self, from: data)
             } catch {
                 throw StorageError.decoding(key: key.name, reason: String(describing: error))
@@ -34,7 +39,7 @@ public final class TypedUserDefaults: KeyValueStoring, @unchecked Sendable {
     public func set<Value: Codable & Sendable>(_ value: Value, for key: StorageKey<Value>) async throws {
         try lock.withLock {
             do {
-                let data = try encoder.encode(value)
+                let data = try encoder.encode(StoredValue(value: value))
                 defaults.set(data, forKey: storageKey(key.name))
             } catch {
                 throw StorageError.encoding(key: key.name, reason: String(describing: error))
@@ -57,6 +62,10 @@ public final class TypedUserDefaults: KeyValueStoring, @unchecked Sendable {
     private func storageKey(_ key: String) -> String {
         namespace.isEmpty ? key : "\(namespace).\(key)"
     }
+}
+
+private struct StoredValue<Value: Codable>: Codable {
+    let value: Value
 }
 
 private extension NSLock {

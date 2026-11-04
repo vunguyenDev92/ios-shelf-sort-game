@@ -127,6 +127,7 @@ private struct ShelfSortLevelCard: View {
     let isCurrent: Bool
     let isUnlocked: Bool
     let isUnlocking: Bool
+    let earnedStars: Int
     let action: () -> Void
     @State private var revealPulse = false
 
@@ -167,6 +168,18 @@ private struct ShelfSortLevelCard: View {
                     .font(.system(size: 43, weight: .black, design: .rounded).italic())
                     .foregroundStyle(isUnlocked ? .white : .white.opacity(0.38))
                     .shadow(color: ShelfSortHomePalette.wood.opacity(0.95), radius: 0, y: 3)
+
+                if isUnlocked && earnedStars > 0 {
+                    HStack(spacing: 2) {
+                        ForEach(0..<3, id: \.self) { index in
+                            Image(systemName: index < earnedStars ? "star.fill" : "star")
+                                .font(.system(size: 11, weight: .black))
+                                .foregroundStyle(ShelfSortHomePalette.goldLight)
+                        }
+                    }
+                    .offset(y: 34)
+                    .accessibilityLabel("\(earnedStars) stars")
+                }
 
                 if !isUnlocked {
                     Image(systemName: "lock.fill")
@@ -245,14 +258,29 @@ private struct ShelfSortPillButton: View {
 
 struct ShelfSortGameView: View {
     @StateObject private var viewModel: ShelfSortGameViewModel
+    @StateObject private var feedback = ShelfSortFeedbackController()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("shelfSort.tutorialVersion") private var completedTutorialVersion = 0
     @State private var overlay: ShelfSortOverlay?
     @State private var screen: ShelfSortScreen = .home
-    @State private var isMuted = false
+    @State private var tutorialStep: Int?
 
-    init(boardProvider: any ShelfSortBoardProviding) {
+    private let currentTutorialVersion = 1
+
+    init(
+        boardProvider: any ShelfSortBoardProviding,
+        progressionRepository: (any ShelfSortProgressionRepository)? = nil,
+        dailyChallengeProvider: (any ShelfSortDailyChallengeProviding)? = nil,
+        analytics: any AnalyticsTracking = NoOpAnalyticsTracker()
+    ) {
         _viewModel = StateObject(
-            wrappedValue: ShelfSortGameViewModel(boardProvider: boardProvider)
+            wrappedValue: ShelfSortGameViewModel(
+                boardProvider: boardProvider,
+                progressionRepository: progressionRepository,
+                dailyChallengeProvider: dailyChallengeProvider,
+                analytics: analytics
+            )
         )
     }
 
@@ -301,6 +329,11 @@ struct ShelfSortGameView: View {
                     .transition(.opacity)
                     .zIndex(20)
             }
+            if let tutorialStep {
+                tutorialOverlay(step: tutorialStep)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .zIndex(30)
+            }
         }
         .preferredColorScheme(.dark)
         .task {
@@ -314,11 +347,28 @@ struct ShelfSortGameView: View {
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: overlay)
         .onChange(of: viewModel.isTimeExpired) { isTimeExpired in
             guard isTimeExpired, screen == .game, !viewModel.didCompleteLevel else { return }
+            feedback.play(.timeExpired)
             overlay = .gameOver
         }
         .onChange(of: viewModel.didCompleteLevel) { didComplete in
             guard didComplete, screen == .game else { return }
+            feedback.play(.victory)
             overlay = .victory
+        }
+        .onChange(of: viewModel.completedMatchCount) { matchCount in
+            guard matchCount > 0 else { return }
+            feedback.play(viewModel.activeComboIndex.map { $0 > 1 } == true ? .combo : .match)
+        }
+        .onChange(of: scenePhase) { phase in
+            guard phase != .active else { return }
+            viewModel.sceneDidEnterBackground()
+            if screen == .game,
+               overlay == nil,
+               tutorialStep == nil,
+               !viewModel.didCompleteLevel,
+               !viewModel.isTimeExpired {
+                overlay = .pause
+            }
         }
         .accessibilityIdentifier("shelfSort.game")
     }
@@ -354,37 +404,113 @@ struct ShelfSortGameView: View {
                                 .accessibilityIdentifier("shelfSort.title")
                         }
 
+                        if viewModel.isLoadingDailyChallenge {
+                            ProgressView("Loading Daily Challenge…")
+                                .tint(.white)
+                                .foregroundStyle(.white)
+                                .accessibilityIdentifier("shelfSort.daily.loading")
+                        } else if let daily = viewModel.dailyChallenge {
+                            Button {
+                                Task {
+                                    await viewModel.selectDailyChallenge()
+                                    screen = .game
+                                    presentTutorialIfNeeded()
+                                    if completedTutorialVersion >= currentTutorialVersion {
+                                        viewModel.startPreparedGame()
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text("DAILY CHALLENGE")
+                                            .font(.system(size: 18, weight: .black, design: .rounded))
+                                        Text(daily.title ?? daily.challengeDay)
+                                            .font(.subheadline.weight(.bold))
+                                        if let record = viewModel.progression.dailyChallenges.first(where: {
+                                            $0.challengeID == daily.id
+                                        }) {
+                                            Text("Best: \(record.bestStars?.rawValue ?? 0)★ · \(record.bestMoves ?? 0) moves")
+                                                .font(.caption.weight(.bold))
+                                        }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "calendar.badge.clock")
+                                        .font(.system(size: 32, weight: .bold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(18)
+                                .background(ShelfSortHomePalette.blueButton, in: RoundedRectangle(cornerRadius: 22))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("shelfSort.daily.available")
+                        } else if viewModel.dailyChallengeError != nil {
+                            Button("Retry Daily Challenge") {
+                                Task { await viewModel.loadDailyChallenge() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("shelfSort.daily.retry")
+                        }
+
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("LEVELS")
+                            Text("CHAPTERS")
                                 .font(.system(size: 13, weight: .black, design: .rounded))
                                 .tracking(2)
                                 .foregroundStyle(.white.opacity(0.78))
                                 .padding(.horizontal, 4)
 
-                            LazyVStack(spacing: 14) {
-                                ForEach(Array((0..<viewModel.levelCount).reversed()), id: \.self) { levelIndex in
-                                    HStack(spacing: 16) {
-                                        levelFlowLine(levelIndex: levelIndex)
+                            LazyVStack(spacing: 20) {
+                                ForEach(viewModel.chapters) { chapter in
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(chapter.title.uppercased())
+                                                    .font(.headline.weight(.black))
+                                                if let subtitle = chapter.subtitle {
+                                                    Text(subtitle)
+                                                        .font(.caption)
+                                                        .foregroundStyle(.white.opacity(0.7))
+                                                }
+                                            }
+                                            Spacer()
+                                            Text("\(viewModel.progression.totalStars)/\(chapter.requiredTotalStars) ★")
+                                                .font(.caption.weight(.black))
+                                        }
+                                        .foregroundStyle(.white)
+                                        .accessibilityIdentifier("shelfSort.chapter.\(chapter.id.rawValue)")
 
-                                        let level = levelIndex + 1
-                                        let isUnlocked = viewModel.isLevelUnlocked(levelIndex)
-                                        ShelfSortLevelCard(
-                                            level: level,
-                                            difficulty: viewModel.difficulty(forLevelAt: levelIndex),
-                                            isCurrent: levelIndex == viewModel.selectedLevelIndex,
-                                            isUnlocked: isUnlocked,
-                                            isUnlocking: viewModel.lastUnlockedLevel == levelIndex
-                                        ) {
-                                            guard isUnlocked else { return }
-                                            Task {
-                                                await viewModel.selectLevel(at: levelIndex)
-                                                guard viewModel.errorMessage == nil else { return }
-                                                screen = .game
+                                        ForEach(chapter.levelIDs, id: \.self) { levelID in
+                                            if let levelIndex = viewModel.levelIndex(for: levelID) {
+                                                HStack(spacing: 16) {
+                                                    levelFlowLine(levelIndex: levelIndex)
+                                                    let isUnlocked = viewModel.isLevelUnlocked(levelIndex)
+                                                    ShelfSortLevelCard(
+                                                        level: levelID,
+                                                        difficulty: viewModel.difficulty(forLevelAt: levelIndex),
+                                                        isCurrent: levelIndex == viewModel.selectedLevelIndex,
+                                                        isUnlocked: isUnlocked,
+                                                        isUnlocking: viewModel.lastUnlockedLevel == levelIndex,
+                                                        earnedStars: viewModel.progression.progress(
+                                                            for: levelID
+                                                        )?.bestStars?.rawValue ?? 0
+                                                    ) {
+                                                        guard isUnlocked else { return }
+                                                        Task {
+                                                            await viewModel.selectLevel(at: levelIndex)
+                                                            guard viewModel.errorMessage == nil else { return }
+                                                            screen = .game
+                                                            presentTutorialIfNeeded()
+                                                            if completedTutorialVersion >= currentTutorialVersion {
+                                                                viewModel.startPreparedGame()
+                                                            }
+                                                        }
+                                                    }
+                                                    .frame(maxWidth: .infinity)
+                                                }
                                             }
                                         }
-                                        .frame(maxWidth: .infinity)
                                     }
-                                    .frame(maxWidth: .infinity)
+                                    .padding(14)
+                                    .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 20))
                                 }
                             }
                         }
@@ -392,9 +518,13 @@ struct ShelfSortGameView: View {
 
                         ShelfSortPillButton(title: "PLAY", tint: ShelfSortHomePalette.green) {
                             Task {
-                                await viewModel.startSelectedLevel()
+                                await viewModel.selectLevel(at: viewModel.selectedLevelIndex)
                                 guard viewModel.errorMessage == nil else { return }
                                 screen = .game
+                                presentTutorialIfNeeded()
+                                if completedTutorialVersion >= currentTutorialVersion {
+                                    viewModel.startPreparedGame()
+                                }
                             }
                         }
                         .accessibilityIdentifier("shelfSort.play")
@@ -456,9 +586,13 @@ struct ShelfSortGameView: View {
                         completedMatchCount: viewModel.completedMatchCount,
                         isInputLocked: viewModel.isResolving || viewModel.isTimeExpired || viewModel.isPaused,
                         removedPositions: viewModel.removedPositions,
-                        reduceMotion: reduceMotion
+                        reduceMotion: reduceMotion,
+                        hintedMove: viewModel.hintedMove,
+                        canMove: viewModel.canMove
                     ) { source, target in
                         viewModel.move(from: source, to: target, reduceMotion: reduceMotion)
+                    } onFeedback: { event in
+                        feedback.play(event)
                     }
                     .aspectRatio(0.72, contentMode: .fit)
                     .frame(maxWidth: min(proxy.size.width - horizontalPadding * 2, 560))
@@ -521,7 +655,10 @@ struct ShelfSortGameView: View {
             }
             .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { overlay = .settings } label: {
+            Button {
+                viewModel.pause()
+                overlay = .settings
+            } label: {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 16, weight: .bold))
                     .frame(width: 40, height: 40)
@@ -552,7 +689,9 @@ struct ShelfSortGameView: View {
     private var levelHeader: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("LEVEL \(String(format: "%02d", viewModel.selectedLevelIndex + 1))")
+                Text(viewModel.isDailyMode
+                    ? "DAILY · \(viewModel.dailyChallenge?.challengeDay ?? "TODAY")"
+                    : "LEVEL \(String(format: "%02d", viewModel.selectedLevelID ?? 1))")
                     .font(.system(size: 12, weight: .black, design: .rounded))
                     .tracking(2)
                     .foregroundStyle(ShelfSortTheme.gold)
@@ -628,14 +767,36 @@ struct ShelfSortGameView: View {
     private var controls: some View {
         HStack(spacing: 11) {
             gameButton(title: "PREVIOUS", icon: "chevron.left", tint: ShelfSortTheme.card) {
-                Task { await viewModel.previousLevel() }
+                Task {
+                    viewModel.abandonCurrentGame()
+                    await viewModel.previousLevel()
+                    viewModel.startPreparedGame()
+                }
             }
+            .disabled(viewModel.isDailyMode || viewModel.selectedLevelIndex == 0)
+            gameButton(title: "HINT", icon: "lightbulb.fill", tint: ShelfSortTheme.mint) {
+                if viewModel.requestHint() != nil {
+                    feedback.play(.hint)
+                } else {
+                    feedback.play(.invalidMove)
+                }
+            }
+            .accessibilityIdentifier("shelfSort.hint")
             gameButton(title: "RESTART", icon: "arrow.counterclockwise", tint: ShelfSortTheme.gold, action: viewModel.restart)
             gameButton(title: "NEXT", icon: "chevron.right", tint: ShelfSortTheme.card) {
-                Task { await viewModel.nextLevel() }
+                Task {
+                    viewModel.abandonCurrentGame()
+                    await viewModel.nextLevel()
+                    viewModel.startPreparedGame()
+                }
             }
+            .disabled(
+                viewModel.isDailyMode
+                    || viewModel.selectedLevelIndex + 1 >= viewModel.levelCount
+                    || !viewModel.isLevelUnlocked(viewModel.selectedLevelIndex + 1)
+            )
         }
-        .disabled(viewModel.isResolving)
+        .disabled(viewModel.isResolving || viewModel.isPaused || viewModel.isTimeExpired)
     }
 
     private func gameButton(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -706,6 +867,7 @@ struct ShelfSortGameView: View {
 
                 if overlay == .pause {
                     overlayAction(title: "HOME", tint: ShelfSortHomePalette.green) {
+                        viewModel.abandonCurrentGame()
                         self.overlay = nil
                         screen = .home
                     }
@@ -716,6 +878,11 @@ struct ShelfSortGameView: View {
                     soundRow
                 } else {
                     soundRow
+                    overlayAction(title: "HOW TO PLAY", tint: ShelfSortHomePalette.blueButton) {
+                        self.overlay = nil
+                        viewModel.pause()
+                        tutorialStep = 0
+                    }
                     HStack(spacing: 12) {
                         overlayAction(title: "SHARE", tint: ShelfSortHomePalette.green)
                         overlayAction(title: "RATE US", tint: ShelfSortHomePalette.green)
@@ -784,25 +951,45 @@ struct ShelfSortGameView: View {
                     .offset(y: -38)
                     .padding(.bottom, -28)
 
-                resultStars(isVictory: isVictory)
+                resultStars(
+                    count: isVictory ? (viewModel.earnedStars?.rawValue ?? 1) : 0
+                )
 
                 VStack(spacing: 4) {
-                    Text(isVictory ? "LEVEL COMPLETE" : "TIME'S UP")
+                    Text(isVictory ? "LEVEL COMPLETE" : (viewModel.failureReason == .stuck ? "NO MOVES LEFT" : "TIME'S UP"))
                         .font(.system(size: 14, weight: .black, design: .rounded))
                         .tracking(1.5)
                         .foregroundStyle(ShelfSortHomePalette.wood)
-                    Text("LEVEL \((viewModel.completedLevelIndex ?? viewModel.selectedLevelIndex) + 1)")
+                    Text(viewModel.isDailyMode
+                        ? "DAILY CHALLENGE"
+                        : "LEVEL \(viewModel.completedLevelID ?? viewModel.selectedLevelID ?? 1)")
                         .font(.system(size: 28, weight: .black, design: .rounded))
                         .foregroundStyle(ShelfSortHomePalette.woodDark)
                 }
 
+                if isVictory {
+                    VStack(spacing: 4) {
+                        Text("REMAINING \(Int(viewModel.remainingTime))s · \(viewModel.moveCount) MOVES")
+                            .font(.caption.weight(.black))
+                            .foregroundStyle(ShelfSortHomePalette.woodDark)
+                        if let best = viewModel.lastProgressionUpdate?.best,
+                           best.stars || best.time || best.moves {
+                            Text("NEW BEST")
+                                .font(.caption.weight(.black))
+                                .foregroundStyle(ShelfSortHomePalette.greenDark)
+                        }
+                    }
+                    .accessibilityIdentifier("shelfSort.result.stats")
+                }
+
                 HStack(spacing: 14) {
                     resultButton(title: "HOME", tint: ShelfSortHomePalette.blueButton) {
+                        if !isVictory { viewModel.abandonCurrentGame() }
                         overlay = nil
                         screen = .home
                     }
                     resultButton(
-                        title: isVictory && canAdvanceAfterVictory ? "NEXT" : "RETRY",
+                        title: isVictory && canAdvanceAfterVictory ? "NEXT" : (viewModel.isDailyMode && isVictory ? "REPLAY" : "RETRY"),
                         tint: isVictory && canAdvanceAfterVictory
                             ? ShelfSortHomePalette.green
                             : Color(red: 0.96, green: 0.19, blue: 0.55)
@@ -844,13 +1031,13 @@ struct ShelfSortGameView: View {
         .accessibilityIdentifier(isVictory ? "shelfSort.victory" : "shelfSort.gameOver")
     }
 
-    private func resultStars(isVictory: Bool) -> some View {
+    private func resultStars(count: Int) -> some View {
         HStack(spacing: 14) {
             ForEach(0..<3, id: \.self) { index in
-                Image(systemName: "star.fill")
+                Image(systemName: index < count ? "star.fill" : "star")
                     .font(.system(size: index == 1 ? 54 : 42, weight: .black))
                     .foregroundStyle(
-                        isVictory
+                        index < count
                             ? LinearGradient(
                                 colors: [Color.white, ShelfSortHomePalette.goldLight, ShelfSortHomePalette.gold],
                                 startPoint: .top,
@@ -865,11 +1052,12 @@ struct ShelfSortGameView: View {
                     .shadow(color: ShelfSortHomePalette.woodDark.opacity(0.55), radius: 0, y: 3)
             }
         }
-        .accessibilityLabel(isVictory ? "Three stars" : "No stars")
+        .accessibilityLabel("\(count) stars")
     }
 
     private var canAdvanceAfterVictory: Bool {
-        viewModel.completedLevelIndex.map { $0 + 1 < viewModel.levelCount } ?? false
+        guard !viewModel.isDailyMode else { return false }
+        return viewModel.completedLevelIndex.map { $0 + 1 < viewModel.levelCount } ?? false
     }
 
     private func resultButton(title: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -893,8 +1081,79 @@ struct ShelfSortGameView: View {
         .accessibilityIdentifier("shelfSort.result.\(title.lowercased())")
     }
 
+    private func presentTutorialIfNeeded() {
+        guard completedTutorialVersion < currentTutorialVersion else {
+            return
+        }
+        viewModel.pause()
+        tutorialStep = 0
+    }
+
+    private func finishTutorial() {
+        completedTutorialVersion = currentTutorialVersion
+        tutorialStep = nil
+        if screen == .game { viewModel.startPreparedGame() }
+    }
+
+    private func tutorialOverlay(step: Int) -> some View {
+        let pages: [(icon: String, title: String, message: String)] = [
+            ("hand.draw.fill", "MOVE ITEMS", "Hold and drag an item to an empty slot. You can also tap an item, then tap its destination."),
+            ("square.3.layers.3d", "MATCH THREE", "Line up three identical front items. Hidden items are revealed and can create combos."),
+            ("lightbulb.fill", "WATCH THE CLOCK", "Locked slots open after matches. Use Hint whenever you need a valid next move."),
+        ]
+        let page = pages[min(max(step, 0), pages.count - 1)]
+        return ZStack {
+            Color.black.opacity(0.72).ignoresSafeArea()
+            VStack(spacing: 18) {
+                Image(systemName: page.icon)
+                    .font(.system(size: 42, weight: .black))
+                    .foregroundStyle(ShelfSortTheme.gold)
+                Text(page.title)
+                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(page.message)
+                    .font(.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.86))
+                Text("\(step + 1) / \(pages.count)")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white.opacity(0.62))
+                HStack(spacing: 12) {
+                    if step > 0 {
+                        resultButton(title: "BACK", tint: ShelfSortHomePalette.blueButton) {
+                            tutorialStep = step - 1
+                        }
+                    }
+                    resultButton(
+                        title: step == pages.count - 1 ? "DONE" : "NEXT",
+                        tint: ShelfSortHomePalette.green
+                    ) {
+                        if step == pages.count - 1 {
+                            finishTutorial()
+                        } else {
+                            tutorialStep = step + 1
+                        }
+                    }
+                }
+                Button("Skip tutorial", action: finishTutorial)
+                    .font(.footnote.bold())
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+            .padding(28)
+            .frame(maxWidth: 380)
+            .background(ShelfSortTheme.indigo, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .stroke(ShelfSortTheme.gold.opacity(0.8), lineWidth: 3)
+            }
+            .padding(22)
+        }
+        .accessibilityIdentifier("shelfSort.tutorial.\(step)")
+    }
+
     private func dismissOverlay() {
-        if overlay == .pause {
+        guard scenePhase == .active else { return }
+        if overlay == .pause || (overlay == .settings && screen == .game) {
             viewModel.resume()
         }
         overlay = nil
@@ -902,11 +1161,24 @@ struct ShelfSortGameView: View {
 
     private var soundRow: some View {
         HStack(spacing: 18) {
-            soundButton(icon: isMuted ? "speaker.fill" : "speaker.wave.2.fill", label: "Sound", muted: isMuted) {
-                isMuted.toggle()
-            }
-            soundButton(icon: "music.note", label: "Music", muted: isMuted) { }
-            soundButton(icon: "iphone.radiowaves.left.and.right", label: "Vibration", muted: isMuted) { }
+            soundButton(
+                icon: feedback.settings.soundEnabled ? "speaker.wave.2.fill" : "speaker.fill",
+                label: "Sound",
+                muted: !feedback.settings.soundEnabled,
+                action: feedback.toggleSound
+            )
+            soundButton(
+                icon: "music.note",
+                label: "Music",
+                muted: !feedback.settings.musicEnabled,
+                action: feedback.toggleMusic
+            )
+            soundButton(
+                icon: "iphone.radiowaves.left.and.right",
+                label: "Vibration",
+                muted: !feedback.settings.hapticsEnabled,
+                action: feedback.toggleHaptics
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
@@ -941,6 +1213,7 @@ struct ShelfSortGameView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(muted ? "Off" : "On")
     }
 
     private func overlayAction(title: String, tint: Color, action: @escaping () -> Void = {}) -> some View {

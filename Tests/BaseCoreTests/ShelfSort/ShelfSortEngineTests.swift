@@ -2,15 +2,18 @@ import XCTest
 @testable import BaseCore
 
 final class ShelfSortEngineTests: XCTestCase {
-    func testFindMatchesFindsRunsOfThreeFourAndFive() {
+    func testFindMatchesFindsOnlyCompleteGroupsWithinEachShelf() {
         XCTAssertEqual(ShelfSortEngine.findMatches(in: .fixture("A A A .")).count, 3)
-        XCTAssertEqual(ShelfSortEngine.findMatches(in: .fixture("M M M M")).count, 4)
-        XCTAssertEqual(ShelfSortEngine.findMatches(in: .fixture("B B B B B")).count, 5)
+        XCTAssertEqual(ShelfSortEngine.findMatches(in: .fixture("M M M M")).count, 3)
+        XCTAssertEqual(ShelfSortEngine.findMatches(in: .fixture("B B B B B B")).count, 6)
     }
 
-    func testFindMatchesFindsSeparateGroupsAndNeverCrossesRows() {
+    func testFindMatchesFindsSeparateGroupsAndNeverCrossesShelvesOrRows() {
         let separate = ShelfSortBoard.fixture("A A A M M M")
         XCTAssertEqual(ShelfSortEngine.findMatches(in: separate).count, 6)
+
+        let crossShelf = ShelfSortBoard.fixture(". A A A . .")
+        XCTAssertTrue(ShelfSortEngine.findMatches(in: crossShelf).isEmpty)
 
         let crossRow = ShelfSortBoard.fixture(". . A / A A .")
         XCTAssertTrue(ShelfSortEngine.findMatches(in: crossRow).isEmpty)
@@ -33,6 +36,46 @@ final class ShelfSortEngineTests: XCTestCase {
         XCTAssertFalse(ShelfSortEngine.isValidMove(from: source, to: source, board: board))
         XCTAssertFalse(ShelfSortEngine.isValidMove(from: source, to: filled, board: board))
         XCTAssertFalse(ShelfSortEngine.isValidMove(from: empty, to: filled, board: board))
+    }
+
+    func testValidMovesExcludesLockedAndOccupiedSlots() {
+        var board = ShelfSortBoard.fixture("A . M .")
+        board.rows[0][3].state = .locked(unlockRowIndex: 1)
+
+        XCTAssertEqual(
+            ShelfSortEngine.validMoves(in: board),
+            [
+                .init(from: .init(row: 0, column: 0), to: .init(row: 0, column: 1)),
+                .init(from: .init(row: 0, column: 2), to: .init(row: 0, column: 1)),
+            ]
+        )
+    }
+
+    func testRecommendedMovePrefersImmediateMatch() {
+        let board = ShelfSortBoard.fixture("A A . A M .")
+
+        XCTAssertEqual(
+            ShelfSortEngine.recommendedMove(in: board),
+            .init(from: .init(row: 0, column: 3), to: .init(row: 0, column: 2))
+        )
+    }
+
+    func testRecommendedMovePrefersTheLargestChain() {
+        let board = ShelfSortBoard.fixture("A A . M,B A,M,B M,B")
+
+        XCTAssertEqual(
+            ShelfSortEngine.recommendedMove(in: board),
+            .init(from: .init(row: 0, column: 4), to: .init(row: 0, column: 2))
+        )
+    }
+
+    func testRecommendedMoveIsDeterministicAndReturnsNilWithoutMoves() {
+        let board = ShelfSortBoard.fixture("A . M .")
+        XCTAssertEqual(
+            ShelfSortEngine.recommendedMove(in: board),
+            .init(from: .init(row: 0, column: 0), to: .init(row: 0, column: 1))
+        )
+        XCTAssertNil(ShelfSortEngine.recommendedMove(in: .fixture("A M B")))
     }
 
     func testApplyMoveMovesFrontLayerAndRevealsNextLayer() {

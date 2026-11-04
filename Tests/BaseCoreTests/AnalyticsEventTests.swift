@@ -204,6 +204,60 @@ final class AnalyticsEventTests: XCTestCase {
         XCTAssertFalse(restoreEvent.parameters.values.contains(.string("signed-secret-payload")))
     }
 
+    func testShelfSortGameplayFactoriesUseStableNamesAndTypedStaticValues() {
+        let completion = ShelfSortCompletionResult(
+            mode: .campaign,
+            contentID: "42",
+            stars: .three,
+            elapsedTime: 74.2,
+            remainingTime: 45.8,
+            moves: 12
+        )
+        let events = [
+            StandardAnalyticsEvents.shelfSortLevelStarted(
+                levelID: 42,
+                difficulty: .hard,
+                source: .dailyChallenge
+            ),
+            StandardAnalyticsEvents.shelfSortLevelCompleted(
+                levelID: 42,
+                difficulty: .hard,
+                source: .dailyChallenge,
+                completion: completion
+            ),
+            StandardAnalyticsEvents.shelfSortLevelFailed(
+                levelID: 42,
+                difficulty: .hard,
+                source: .retry,
+                reason: .stuck,
+                moves: 18
+            ),
+            StandardAnalyticsEvents.shelfSortHintUsed(levelID: 42, difficulty: .hard),
+        ]
+
+        XCTAssertEqual(
+            events.map(\.name),
+            [
+                "level_started",
+                "level_completed",
+                "level_failed",
+                "hint_used",
+            ]
+        )
+        XCTAssertEqual(events[0].parameters["level_id"], .integer(42))
+        XCTAssertEqual(events[0].parameters["difficulty"], .string("hard"))
+        XCTAssertEqual(events[0].parameters["source"], .string("dailyChallenge"))
+        XCTAssertEqual(events[1].parameters["stars"], .integer(3))
+        XCTAssertEqual(events[1].parameters["move_count"], .integer(12))
+        XCTAssertEqual(events[1].parameters["time_remaining_seconds"], .integer(45))
+        XCTAssertEqual(events[2].parameters["failure_code"], .string("stuck"))
+        XCTAssertEqual(events[2].parameters["source"], .string("retry"))
+        XCTAssertEqual(events[3].parameters["source"], .string("levelMap"))
+        XCTAssertNil(events[0].parameters["user_id"])
+        XCTAssertNil(events[0].parameters["challenge_id"])
+        XCTAssertEqual(events[1].parameters["elapsed_time_seconds"], .integer(74))
+    }
+
     private func makeProduct() -> PurchaseProduct {
         PurchaseProduct(
             id: ProductID(rawValue: "subscription.monthly"),

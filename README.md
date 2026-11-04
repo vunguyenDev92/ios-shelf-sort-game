@@ -71,7 +71,7 @@ The app requests one board for each unlocked level and caches it for seven days.
 
 ### Automatic Supabase deployment
 
-The `Deploy Supabase` GitHub Actions workflow runs whenever Supabase migrations, functions, or configuration are merged into `main`. It applies pending migrations, deploys `generate-shelf-sort-boards`, and refills every active level to its configured pool size.
+The `Deploy Supabase` GitHub Actions workflow runs whenever Supabase migrations, functions, or configuration are merged into `main`. It applies pending migrations, deploys `generate-shelf-sort-boards`, refills every active level to its configured pool size, and publishes a rolling 14-day window of prebuilt daily challenges. The separate `Publish Shelf Sort Daily Challenges` workflow runs daily at 00:17 UTC and is idempotent: existing challenge dates remain unchanged while missing dates are added.
 
 Configure these GitHub Actions secrets in the repository's `production` environment:
 
@@ -79,7 +79,7 @@ Configure these GitHub Actions secrets in the repository's `production` environm
 - `SUPABASE_DB_PASSWORD`: the database password used by `supabase db push`.
 - `SUPABASE_GENERATOR_SECRET`: the same value stored as the Edge Function's `SHELF_SORT_GENERATOR_SECRET` secret.
 
-The workflow does not expose service-role credentials to the iOS app. It can also be started manually from the GitHub Actions tab with `workflow_dispatch`.
+The workflows do not expose service-role credentials to the iOS app. Either workflow can be started manually from the GitHub Actions tab with `workflow_dispatch`. For recovery, run the deployment workflow first to refill board pools, then run the daily workflow. To disable Daily Challenge immediately without an app release, set the affected `shelf_sort_daily_challenges.is_published` rows to `false`; campaign boards are unaffected.
 
 ## Firebase Development configuration
 

@@ -72,32 +72,18 @@ public actor SupabaseShelfSortBoardRepository: ShelfSortBoardProviding {
                 "Expected level \(level), received level \(row.levelNumber)."
             )
         }
-        guard row.seed >= 0 else {
-            throw ShelfSortBoardLoadingError.invalidResponse("The generation seed is negative.")
-        }
-        guard row.solutionLength >= 0, row.generatorVersion > 0, row.timeLimit > 0 else {
-            throw ShelfSortBoardLoadingError.invalidResponse("The board metadata is out of range.")
-        }
-        let board = expandedLegacyBoard(row.board, level: level)
-        guard !board.rows.isEmpty,
-              let columnCount = board.rows.first?.count,
-              columnCount > 0,
-              board.rows.allSatisfy({ $0.count == columnCount }),
-              board.rows.flatMap({ $0 }).allSatisfy({
-                  $0.layers.count <= ShelfSortRules.maximumItemsPerSlot
-              })
-        else {
-            throw ShelfSortBoardLoadingError.invalidResponse("The board layout is invalid.")
-        }
-
-        return ShelfSortGeneratedLevel(
-            board: board,
+        return try ShelfSortGeneratedLevelDecoder.decode(
+            levelNumber: row.levelNumber,
+            seed: row.seed,
+            board: row.board,
             solutionLength: row.solutionLength,
-            generationSeed: UInt64(row.seed),
             generatorVersion: row.generatorVersion,
             timeLimit: row.timeLimit,
-            difficulty: row.difficulty ?? .easy,
-            shelfLayouts: row.shelfLayouts ?? []
+            difficulty: row.difficulty,
+            shelfLayouts: row.shelfLayouts,
+            expandLegacyBoard: { board, level in
+                expandedLegacyBoard(board, level: level)
+            }
         )
     }
 
